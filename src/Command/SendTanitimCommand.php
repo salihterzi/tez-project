@@ -88,7 +88,8 @@ class SendTanitimCommand extends Command
         // dürüst bir söz kurulamaz (kod `null`'ı fiilen "7 gün" sayıyor, bkz.
         // MessageDispatchScheduler) ve T0'ın sıklık garantisi yine tutulmaz — bu yüzden
         // gönderim engellenir, varsayılana düşülmez.
-        $haftalikGun = $this->studentProfileRepository->find($ogrenciNo)?->getWeeklyHoursAvailable();
+        $profil = $this->studentProfileRepository->find($ogrenciNo);
+        $haftalikGun = $profil?->getWeeklyHoursAvailable();
 
         if (null === $haftalikGun) {
             $io->error(sprintf(
@@ -140,6 +141,19 @@ class SendTanitimCommand extends Command
 
             return Command::FAILURE;
         }
+
+        // TANITIM BAĞLAMI (2026-11-26, kullanıcı kararı): bundan sonra öğrenciden gelen İLK
+        // mesaj T0'a yanıt sayılacak. İşaretçi YALNIZCA gönderim başarılı olduktan sonra
+        // yazılır ("önce gönder sonra kaydet"): gönderim patladıysa öğrencinin eline mesaj
+        // hiç ulaşmadı ve sonraki serbest metnini T0 yanıtı saymak yanlış olurdu — hele ki
+        // sonucu GERİ DÖNÜŞSÜZ bir çıkış olabilecekken.
+        //
+        // KASITLI olarak `pending_flow_step` KULLANILMIYOR: o kolon dolu olan öğrenciyi
+        // EvaluateDailyTriggersCommand'in gece kararından tamamen dışlıyor ve T0'ın
+        // butonlarına hiç basmayan öğrencilerde dönem boyunca T1-T4/M1 gönderilmezdi
+        // (bkz. StudentProfile::$tanitimYanitiBekleniyorAt).
+        $profil->setTanitimYanitiBekleniyorAt(new \DateTimeImmutable());
+        $this->studentProfileRepository->getEntityManager()->flush();
 
         $io->success(sprintf('Tanıtım mesajı gönderildi (%s → %s).', $sablonAdi, $telefon));
         $io->writeln(json_encode($sonuc, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));

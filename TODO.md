@@ -4,6 +4,7 @@
 
 | # | İş | Durum |
 |---|---|---|
+| 0 | **`tanitim_t0_v3_{gy,yy,iy}` — çıkış butonu KALDIRILDI, öğrenciden ifadeyi YAZMASI isteniyor** (2026-11-26 kararı). Üç şablon `templates.json`'a **taslak olarak eklendi** (toplam 99): gövdenin son cümlesi `"mesaj göndermeyi durdur" yazman yeterli; onayını alıp hemen keseriz` oldu, BUTTONS bileşeninde yalnızca `Tamam` kaldı. **Gövde metni gözden geçirilmeli — taslak.** **Adımlar:** (1) metni onayla, (2) `app:create-templates`, (3) Meta onayını bekle, (4) `WhatsAppTemplate::TanitimT0`'ı `tanitim_t0_v3`'e çevir + `butonlar()`'dan çıkış butonunu kaldır, (5) `WhatsAppWebhookController`'daki `GECIS_CIKIS_IFADESI`, `isGecisCikisMessage()` ve "GEÇİCİ" etiketli iki dalı SİL — çıkış tek koşulsuz dala iner. Onay gelene kadar kod `_v2`'yi kullanmaya devam eder, yani **T0 gönderimi kesilmez**; ama öğrencinin gördüğü buton da eski kalır. Şablon tavanı: 101/250 kullanımda, +3 sorun değil. | yapılacak |
 | 1 | **`tanitim_t0_v2_{gy,yy,iy}` onayı** — Meta'da PENDING. Onaylanmadan `app:send-tanitim` çalışmaz. `tanitim_t0_v1` silindiği için geri dönüş seçeneği YOK; beklemek gerekiyor. | bekliyor |
 | 2 | **Meta jetonu kalıcı hâle getirilmeli** — mevcut jeton muhtemelen 60 günlük kullanıcı jetonu, pilot 14 hafta. Kalıcı çözüm: Business Settings → System Users → süresiz token. Aksi hâlde dönem ortasında sessizce durur (bu kez 5 gün boyunca aynı hata loglandı, kimse görmedi). | yapılacak |
 | 3 | **Jeton bitişini haber veren kontrol yok** — dispatcher hatayı loglayıp geçiyor. Basit bir sağlık kontrolü gerekiyor. | yapılacak |
@@ -70,24 +71,26 @@ yapılmamalı:
 
 ## Açık düzeltmeler
 
-- [ ] **T0'ın "Mesaj göndermeyin" butonu webhook'a BAĞLI DEĞİL** (bulundu 2026-11-04).
-      `TanitimT0` kodda yalnızca üç yerde var: enum değeri, buton listesi, `SendTanitimCommand`.
-      T0 yanıtını işleyen hiçbir dal yok ve T0 bekleyen adım bırakmıyor → yanıt
-      `pending_flow_step = null` dalına düşüyor, **`silence_until` set EDİLMİYOR**, öğrenci
-      alakasız bir "mesajınız alındı" bildirimi alıp mesaj almaya devam ediyor.
-      Yani ilk mesajdaki çıkış güvencesi ("demen yeterli, hemen keseriz") tutulmuyor.
-  - [ ] Webhook'a T0 yanıt dalı: `Tamam` → sessiz onay / `Mesaj göndermeyin` → `silence_until`
-  - [ ] **İkinci hata, birlikte düzeltilmeli:** `zamanDonusSuresiYanitiIsle()` üç seçenek için
-        de AYNI kapanışı (`zamanDonusKapanis()`) döndürüyor. "Mesaj göndermeyin" diyen öğrenci
-        *"belirttiğiniz zamanda tekrar sizinle iletişime geçeceğiz"* mesajını alıyor — bir zaman
-        belirtmedi, sistem sessizliği 100 yıla ayarladı, ama ona yeniden ulaşma sözü verildi.
-        Olgusal olarak yanlış ve T0 vaadiyle çelişiyor.
-  - [ ] 72 saat hatırlatmasının "Mesaj göndermeyin" dalı (`hatirlatma72SaatSonraErtelendi`)
-        aynı deseni kullanıyor gibi görünüyor — doğrulanmalı.
-  - [ ] Gereken: 6 persona için ayrı bir "süresiz sessizlik" kapanış metni (reaktif, şablon
-        gerekmez). Gerekçe için bkz. `KARARLAR.md` 2026-11-04.
-      **Not:** T0'ın sıklık sözü 2026-11-04'te düzeltildi (`_v2`, `{{2}}` parametresi);
-      çıkış sözü hâlâ açık. İkisi de T0'ın güven kuran cümleleri.
+- [x] ~~**T0'ın "Mesaj göndermeyin" butonu webhook'a BAĞLI DEĞİL**~~ (bulundu 2026-11-04) —
+      **TAMAMLANDI (2026-11-26 + 2026-12-08).** T0 yanıtının her dalı artık bağlı:
+  - [x] `Mesaj göndermeyin` → iki adımlı çıkış: onay sorusu → onaylanırsa `mesaj_cikisi_at` +
+        `silence_until` (100 yıl) + mutlak sessizlik. Tanıtım bağlamındaki çıkış GERİ
+        DÖNÜŞSÜZ, onay metni bunu söylüyor. Bkz. `KARARLAR.md` 2026-11-26.
+  - [x] `Tamam` (ve T0'dan sonraki her serbest metin) → **sessiz onay DEĞİL**, kendi metni:
+        `EngagementFlowMessages::tanitimYanitiAlindi()` (2026-12-08). Önceki plandan sapma
+        bilinçli: sessizlik, ilk temasta sistemi "bozuk" gösteriyordu. Eski hâlinde öğrenci
+        *"Bu konuşmayı tamamlamıştık"* cümlesini alıyordu; bayat oturum bayrağı yüzünden
+        bazen hiçbir karşılık almıyordu. Bkz. `KARARLAR.md` 2026-12-08.
+  - [x] `zamanDonusSuresiYanitiIsle()`'nin "Mesaj göndermeyin" dalı artık AYRI metin
+        (`cikisKapanis()`) — "belirttiğiniz zamanda tekrar yazarız" sözü yalnızca 1/2 hafta
+        dallarında kalıyor.
+  - [x] 72 saat hatırlatmasının aynı dalı (`hatirlatma72SaatSonraErtelendi`) doğrulandı ve
+        aynı şekilde ayrıldı. Her ikisinde `mesaj_cikisi_at` YAZILMAZ: bu sıradan susturma,
+        öğrenci "Merhaba" ile dönebilir.
+  - [x] "Süresiz sessizlik" kapanış metni **3 persona** için yazıldı (6 değil — üretimde
+        yalnızca Yakınlık tarafı kullanılıyor, bkz. `Persona` docblock'u).
+      **Not:** T0'ın sıklık sözü 2026-11-04'te (`_v2`, `{{2}}` parametresi), çıkış sözü
+      2026-11-26'da düzeltildi. Kalan tek iş şablon sürümü: `_v3` onayı (bkz. #0).
 
 - [x] ~~**`akisTamamlandiBildir()` oturum sayacını artırmamalı**~~ — TAMAMLANDI (2026-10-29).
       `gunlukMesajiKaydet()` çağrısı kaldırıldı, gerekçe yorum olarak yazıldı, artık kullanılmayan

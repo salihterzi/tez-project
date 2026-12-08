@@ -10,6 +10,261 @@ verdik" sorusunu tek dosyadan cevaplamak için.
 
 ---
 
+## 2026-12-08
+
+- **Tanıtım (T0) mesajına verilen ilk yanıt artık kendi metnini alıyor** — yeni
+  `EngagementFlowMessages::tanitimYanitiAlindi()`, oturum bildirim dalının DÖRDÜNCÜ varyantı.
+  *Gerekçe:* T0'a "Tamam" diyen öğrenci `akisTamamlandiBilgilendirmesi()`'ne düşüyor ve ilk
+  temasta **"Bu konuşmayı tamamlamıştık, o yüzden burada bekleyen bir soru yok"** cümlesini
+  görüyordu — tamamlanmış bir konuşma yoktu, T0 öğrencinin gördüğü İLK mesajdı. Aynı sınıf
+  hata günlük kontrol kanalı için 2026-10-30'da düzeltilmişti; T0 o düzeltmeyi almamıştı.
+  *İçerik:* T0 gövdesinin kendi iki sözünü tekrarlıyor ("ankette belirttiğin çalışma
+  günlerinde gelecek", "arada bir kısa bir durum sorusu") + öğrencinin gerçekten
+  yapabileceği tek ayarı söylüyor (1-7 arası bir sayı). **Çıkıştan bilerek bahsetmiyor:**
+  T0 gövdesi nasıl durdurulacağını zaten söylüyor, ikinci kez hatırlatmak ilk temasta çıkışa
+  davet olurdu.
+
+- **Tanıtım bağlamı, "oturumda bir kez" bildirim hakkının DIŞINDA.**
+  *Gerekçe (asıl arıza):* T0 bir oturum AÇMIYOR — `app:send-tanitim`, ScheduledMessage
+  kuyruğundan geçmediği için `oturumuBaslat()` çağırmaz. Dolayısıyla
+  `akis_tamamlandi_bildirildi` bayrağı haftalar önceki bir oturumdan kalma `true` olabiliyor
+  ve o öğrencinin ilk temasa verdiği yanıt **hiç karşılık almıyordu** (28 Ekim'de "sistem
+  bozuk görünüyor" diye kapatılan deliğin aynısı, en kritik anda).
+  *Sınırsız mesaj riski yok:* bağlam kendi başına tek seferlik — `tanitim_yaniti_bekleniyor_at`
+  öğrencinin ilk mesajında temizlenip hemen flush ediliyor, yani muafiyet T0 gönderimi başına
+  en fazla bir kez devreye girer. Bayrak yine yazılıyor: ikinci mesaj normal kurala tabi,
+  sessiz kalınır.
+  *Alternatif REDDEDİLDİ:* "T0 da oturum açsın" çözümü `ScheduledMessageKind`'e kuyruğa hiç
+  girmeyen bir değer eklemeyi, `oturum_kaynagi`'nın `columnDefinition`'ını ve bir migration'ı
+  gerektiriyordu; ayrıca aynı gün gitmiş proaktif bir mesajın canlı oturumunu eziyordu.
+  Bağlam işaretçisi zaten elimizdeydi.
+  *Sıra:* sayı dalı T0 bağlamından ÖNCE (öğrenci "3" yazdıysa niyeti gün sayısını
+  ayarlamaktır), T0 bağlamı günlük kontrol varyantından ÖNCE (bayat `oturum_kaynagi` "yukarıdaki
+  butonu kullanabilirsin" diyor, T0'ın öyle bir butonu yok).
+  *Nerede:* `WhatsAppWebhookController::handleKararAgaciYaniti()` + `oturumBildirimiGonder()`;
+  kalıcı koşum `tests/Webhook/TanitimYanitiTest.php` (6 test).
+
+- **Senaryo → mesaj tablosu artık KODDAN türetiliyor** (`tests/Webhook/SenaryoTablosuTest.php`
+  → `test-senaryolari/senaryo-mesaj-tablosu.md`).
+  *Gerekçe:* "hangi durumda hangi mesaj gidiyor" sorusunun cevabı elle tutulan bir listede
+  duruyordu ve doğrulanamıyordu. Tablo artık her `make test` koşumunda yeniden üretiliyor;
+  bayatlaması imkânsız.
+  *İki bölüm, iki doğrulama biçimi:* (1) **tepkisel** mesajlarda metin kodda olduğu için
+  48 senaryo gerçek `POST /webhook/whatsapp` yüküyle sürülüp giden metin BİREBİR
+  karşılaştırılıyor — sessizlik beklenen senaryolarda "hiç mesaj gitmedi" de iddia ediliyor;
+  (2) **proaktif** mesajlarda gövde Meta'da olduğu için metin DEĞİL, 33 mantıksal noktanın
+  `templates.json`'da gerçekten tanımlı bir persona-sonekli şablona çözülmesi doğrulanıyor —
+  bir sürüm yükseltmesi JSON'a eklenmeden koda yazılırsa test düşer.
+  *Gerçek gönderim YOK:* `CasusWhatsAppClient` devrede, `WhatsAppClient` hiç çağrılmıyor.
+
+## 2026-11-26
+
+- **Çıkış akışı için KALICI test koşumu kuruldu** (`tests/Webhook/CikisAkisiTest.php`, 19 test
+  / 102 iddia). Projenin ilk gerçek testi; öncesinde `tests/` yalnızca `bootstrap.php`
+  içeriyordu.
+  *Gerekçe:* CLAUDE.md runtime duman testini şart koşuyor ama kalıcı bir koşum yoktu, bu
+  yüzden her değişiklikte atılabilir betik yazılıp siliniyordu — 2026-11-26'da dört tane.
+  Türkçe `İ` tuzağı da (`mb_strtolower('İ')` tek bir `i` üretmiyor) ancak çalıştırılan bir
+  testle bulundu; `php -l` ve `lint:container` ikisini de yakalamadı.
+  *`app:simule-webhook-yaniti` bu işi GÖREMEZ:* o komut `WebhookYanitRouter`'ı doğrudan
+  çağırıyor, `WhatsAppWebhookController`'dan geçmiyor — çıkış dalları, onay adımı, mutlak
+  sessizlik muhafızı ve tanıtım bağlamı yalnızca denetleyicide yaşıyor. Test gerçek
+  `POST /webhook/whatsapp` yükü gönderiyor; `WhatsAppClient` casus bir alt sınıfla
+  değiştirildiği için hiçbir gerçek gönderim olmuyor.
+  *Ayrı şema:* `whatsapp_messenger_test` (Doctrine `when@test` → `dbname_suffix`), dev verisi
+  etkilenmiyor. Tek seferlik kurulum `make test-sema`, koşum `make test`. **Yeni migration
+  eklendiğinde `make test-sema` tekrar çalıştırılmalı.**
+  *Kurulumda bulunan iki tuzak:* (1) `KernelBrowser` varsayılan olarak her istekte çekirdeği
+  yeniden başlatıyor ve casusu siliyor → `disableReboot()` ZORUNLU (kaldırılınca 4 test
+  düşüyor, ölçüldü). (2) wamid'ler küresel olarak tekil olmalı — `WebhookMesajTekrarKorumasi`
+  aynı wamid'i sessizce yok sayıyor, test başına sıfırlanan sayaç yüzünden testler tek tek
+  geçip toplu koşumda düşüyordu. Servisleri `when@test` ile public yapmak DENENDİ ve
+  GEREKSİZ çıktı (ölçüldü, eklenmedi).
+
+- **Çıkış İKİ ADIMLI: ifade yazılır, "emin misiniz?" sorulur, ancak onaylanırsa uygulanır.**
+  *Gerekçe:* çıkışın sonucu ağır — mutlak sessizlik, tanıtım bağlamında geri dönüşsüz. Tek
+  adımlı hâlinde yanlışlıkla yazılmış bir mesaj öğrenciyi dönem boyunca dışarıda
+  bırakabiliyordu; bu risk 2026-11-26'da "telafisi yok" diye kabul edilmişti, onay adımı onu
+  büyük ölçüde kapatıyor.
+  *Onay sorusu İKİ VARYANT:* geri dönüşü olan dalda "Merhaba ile dönebilirsiniz", tanıtım
+  dalında **"bu işlem geri alınamaz"**. Bilgilendirilmiş onamın gereği — öğrenci neye onay
+  verdiğini onay anında bilmek zorunda.
+  *Butonlar `Evet, durdur` / `Hayır, devam`* — düz "Evet"/"Hayır" KULLANILMADI, o metinler
+  başka buton setlerinde geçiyor. Soru tepkisel ve interaktif butonlu, **Meta şablonu
+  gerekmiyor**, yani onay beklemeden canlıya girer.
+  *Yeni alan `cikis_onayi_bekleniyor_at`* (yine `pending_flow_step` DEĞİL — aynı dışlama
+  tuzağı: onayı yanıtsız bırakan öğrenci gece kararından düşerdi). Dolu olduğu sürece çıkış
+  UYGULANMAMIŞTIR: mutlak sessizlik devrede değil, `/isletim` sorgusu da getirmiyor.
+  *Bağlam nasıl taşınıyor:* onay beklenirken `mesaj_cikisi_kaynagi` yazılıyor,
+  `mesaj_cikisi_at` yazılmıyor — çünkü `tanitim_yaniti_bekleniyor_at` tam da ifadenin
+  yazıldığı mesajda temizleniyor ve "bu T0 bağlamıydı" bilgisi onay adımına taşınmak zorunda.
+  *Tanınmayan yanıt = iptal:* onay düşer ve mesaj NORMAL yoluna devam eder (iptal mesajı
+  gönderilmez — öğrenci soruya cevap vermedi, başka bir şey yazdı). Bekleyen onayı süresiz
+  tutmak, haftalar sonra başka bağlamda yazılmış bir "Evet"i çıkış onayı sayma riski doğurur.
+  *Bekleyen akış korunuyor:* "Hayır, devam" diyen öğrenci yarım kalan senaryosuna dönebilsin
+  diye `pending_flow_step` onay adımında temizlenmiyor; yalnızca çıkış onaylanırsa kapanıyor.
+  *Akış İÇİNDEKİ butonlar onay İSTEMİYOR* — onların sonucu sıradan susturma, mutlak sessizlik
+  değil.
+
+- **T0'dan çıkış butonu kaldırılıyor, öğrenciden ifadeyi YAZMASI isteniyor** (2026-11-26,
+  kullanıcı kararı). `tanitim_t0_v3_{gy,yy,iy}` `templates.json`'a taslak olarak eklendi:
+  gövdenin son cümlesi ifadeyi yazmaya davet ediyor ve onay adımını da haber veriyor,
+  BUTTONS'ta yalnızca `Tamam` kaldı.
+  *Gerekçe:* buton tek dokunuşla ağır bir sonuç üretiyordu; ifadeyi yazmak kasıt gerektiriyor
+  ve onay adımıyla birlikte yanlışlıkla çıkma pratikte ortadan kalkıyor.
+  *Henüz CANLI DEĞİL:* buton metni Meta'da onaylı şablonun içinde. Kod `_v2`'yi kullanmaya
+  devam ediyor (T0 gönderimi kesilmiyor), ama öğrencinin gördüğü buton onaya kadar eski
+  kalıyor. Gövde metni **taslak, gözden geçirilmeli**. Adımlar `TODO.md` #0'da.
+
+- **Küresel çıkış ifadesi `mesaj göndermeyi durdur` oldu** (eskisi: `mesaj göndermeyin`).
+  *Gerekçe:* eski ifade AYNI ZAMANDA iki akışın buton metniydi (`ZamanDonusSorusu`,
+  `Hatirlatma72Saat`). Aynı dizginin bağlama göre iki farklı anlam taşıması, çıkış dalının
+  `pending_flow_step === null` ile korunmasını ve akış içinde ayrı bir yan yol açılmasını
+  gerektiriyordu — bu maddelerin üçü de o çakışmanın ürünüydü. Yeni ifade hiçbir butonun
+  metni olmadığı için çakışma kavramı ortadan kalkıyor: **koşulsuz, en başta** denetleniyor.
+  *Değerlendirildi ve reddedildi:* `mesaj gönderimini süresiz sonlandır` — daha da ayrık, ama
+  uzun ve tam eşleşme arandığı için yanlış yönde hata üretir (öğrenci yazamazsa mesaj almaya
+  DEVAM eder) ve ev üslubu Yakınlık'a aykırı, form alanı gibi okunuyor.
+  *Neyi sadeleştirmiyor:* `tanitim_yaniti_bekleniyor_at` ve `mesaj_cikisi_kaynagi` kalıyor —
+  geri dönüşsüzlük "ne yazdığı" değil "nerede olduğu" sorusu. `İ` normalleştirmesi de kalıyor
+  ("GÖNDERMEYİ" büyük harfte `İ` taşıyor).
+  *GEÇİŞ (kullanıcı kararı):* T0'ın buton metni Meta'da onaylı şablonun içinde, yani
+  değiştirmek `_v3` + yeniden onay demek. Onay beklenirken T0 gönderimi kesilmesin diye kod
+  ŞİMDİ sadeleşti ama eski ifade GEÇİCİ olarak kabul edilmeye devam ediyor — ve eski ifade
+  akış içi butonlarla çakıştığı için onun muhafazası korunuyor. **Yani sadeleşme henüz TAM
+  DEĞİL; `_v3` onaylandığında `GECIS_CIKIS_IFADESI`, `isGecisCikisMessage()` ve "GEÇİCİ"
+  etiketli iki dal silinince tek koşulsuz dala iner.** Adımlar `TODO.md` #0'da.
+
+- **Çıkış talebi AKIŞ İÇİNDEYKEN de tanınıyor.** Çıkış dalı `pending_flow_step === null` ile
+  korunduğu için akış açıkken hiç çalışmıyordu — ve bu, tek başına bırakıldığında ciddi bir
+  kusur: her T1-T4/M1 gönderimi bir bekleyen adım yazıyor (dispatcher, T2 için
+  `TETIKLEYICI_SECENEK_YANITI_BEKLENIYOR`) ve öğrenci yanıtlamadıkça o adım kalıyor. Yani
+  dönem içinde "mesaj göndermeyin" yazan öğrenci **büyük olasılıkla akışın içinde** oluyordu
+  ve talebi hiç tanınmıyordu; karşılığında "seçeneklerden birini seçin" alıyordu. Öğrenci
+  ayrılmak istediğini söylerken ona menü sunmak.
+  *Kusur, kullanıcının "dönem içinde yazdığımda bunu nasıl anlayacaksın?" sorusu üzerine
+  yazılan bir duman testinin yanlış varsayımı kovalanırken bulundu.*
+  *Çözüm:* akışın KENDİ eşleştiricisi çalıştıktan SONRA, sonuç `null` ise (yani akış metni
+  tanımadıysa) çıkış kontrolü yapılıyor; ancak o da olmazsa seçenek hatırlatmasına düşülüyor.
+  *Çakışma yok, sıra garanti ediyor:* `ZamanDonusSorusu`/`Hatirlatma72Saat`'te
+  "Mesaj göndermeyin" geçerli bir buton yanıtı olduğu için router dolu sonuç döner ve bu yeni
+  dala HİÇ düşmez — o iki noktanın sıradan susturma davranışı korunur (regresyon testiyle
+  doğrulandı). Buraya yalnızca akışın tanımadığı metin geliyor.
+  *Kaynak zorunlu olarak `serbest`:* `pending_flow_step` dolu olduğu için T0 bağlamı olamaz,
+  yani öğrenci "Merhaba" ile dönebilir.
+  *Ayrıca:* çıkış artık bekleyen akışı kapatıyor — yoksa `serbest` bir çıkıştan dönen öğrenci
+  haftalar önce açılmış bayat bir adımla devam ederdi.
+
+- **Tanıtım bağlamı, başka bir mesaj gönderildiğinde sona eriyor.** `tanitim_yaniti_bekleniyor_at`
+  başta YALNIZCA öğrencinin ilk mesajında temizleniyordu ve bu bir delikti: T0'a hiç yanıt
+  vermeyen öğrencide işaretçi süresiz kalıyordu, oysa dispatcher ona T1-T4/M1/Günlük Kontrol
+  göndermeye devam ediyordu. Hafta 8'de "mesaj göndermeyin" yazan öğrencinin talebi iki aylık
+  mesaj akışına tepkiydi, ama kod bunu "ilk temasta reddetti" sayıp **geri dönüşsüz** çıkış
+  uyguluyordu — en ağır sonucun yanlış öğrenciye uygulanması.
+  *Doğru kural:* "öğrenciye gönderdiğimiz SON mesaj T0'dı". Dispatcher başarılı her
+  gönderimde işaretçiyi temizliyor.
+  *Süre sınırı BİLİNÇLİ olarak yok* (kullanıcı kararı): yukarıdaki kural tek başına yeterli
+  görüldü. Hiç tetiklenmemiş bir öğrencide T0 bağlamı haftalar sonra da geçerli kalır; bu
+  eksiklik değil, kabul edilmiş davranış. Geliştirme araçları (`SendMessageCommand`,
+  `SendTemplateCommand`, `OutboundController`) kasıtlı olarak kapsam dışı bırakıldı.
+
+- **Çıkış talebi BAĞLAMIYLA kaydediliyor; T0 bağlamındaki çıkış GERİ DÖNÜŞSÜZ.** Aynı ifade
+  iki farklı anlam taşıyor: tanıtım (T0) mesajına yanıt olarak gelirse öğrenci sistemi hiç
+  görmeden, ilk temasta istemediğini söylüyor; dönem ortasında kendiliğinden yazarsa
+  sürmekte olan bir ilişkiden çıkıyor. İlkinde "Merhaba" dalı REDDEDİYOR ve kod başka bir
+  geri alma yolu da SUNMUYOR (operatör komutu bilinçli olarak eklenmedi).
+  *Bedeli, karar alınırken açıkça kabul edildi:* T0 iki butonlu ve öğrencinin gördüğü ilk
+  mesaj; yanlışlıkla basan öğrenci dönem boyunca dışarıda kalır ve bunu kendisi düzeltemez.
+  Telafi mekanizması istenmedi.
+  *Bağlam `pending_flow_step` ile TUTULAMADI* — sebebi bir sonraki madde. Yerine
+  `tanitim_yaniti_bekleniyor_at`: `app:send-tanitim` başarılı gönderimden sonra yazıyor,
+  öğrencinin İLK mesajında (içeriği ne olursa olsun) temizleniyor. O sorguya hiç girmediği
+  için hiçbir şeyi dışlamıyor.
+  *Metin ayrı olmak ZORUNDA:* `cikisKapanis` "Merhaba yazmanız yeterli" diye söz veriyor ve
+  bunu geri dönüşsüz dalda göndermek yalan olurdu →
+  `EngagementFlowMessages::tanitimCikisKapanis()` (dönüş sözü yok, konu kapanıyor).
+  *Nerede:* `src/Enum/MesajCikisiKaynagi.php` (yeni) ·
+  `StudentProfile::$mesajCikisiKaynagi` + `$tanitimYanitiBekleniyorAt` ·
+  `migrations/Version20261126140000.php` · `WhatsAppWebhookController` (bağlam okuma +
+  yeniden etkinleştirme koşulu) · `SendTanitimCommand`.
+  *Tez için:* ilk temasta çıkanların sayısı ile dönem ortasında çıkanların sayısı farklı
+  şeyler anlatıyor, kaynak kolonu bunu ayrı raporlanabilir kılıyor.
+
+- **"Mesaj göndermeyin" artık her an geçerli bir çıkış anahtar kelimesi.** Eskiden bu ifade
+  yalnızca ÜÇ şablonun butonu olarak vardı ve ikisi bağlıydı; tanıtım (T0) şablonundaki
+  buton hiçbir yere bağlı DEĞİLDİ (öğrenci basınca `silence_until` yazılmıyor, genel "akış
+  tamamlandı" bilgilendirmesi gidiyor, mesajlar sürüyordu). Serbest metin olarak yazıldığında
+  ise hiçbir yerde tanınmıyordu.
+  *Gerekçe:* belirgin bir asimetri vardı — dönmek (`merhaba`) esnek eşleşiyordu, çıkmak için
+  doğru şablonun doğru anında doğru butona basmak gerekiyordu. Sisteme girmek kolay, çıkmak
+  zordu; etik açıdan tersi olmalı. Artık öğrenci her an yazabiliyor ve T0 butonu da aynı
+  dala düşüyor (buton metni normalleştirilince aynı dizgiye geliyor).
+  *Nerede:* `WhatsAppWebhookController::isCikisMessage()` + `mesajCikisiniKaydet()`,
+  `CIKIS_IFADESI` sabiti. Eş anlamlılar ("mesaj istemiyorum") BİLEREK kapsanmadı —
+  yanlış pozitif riski, karşılığı ağır bir sonuç.
+
+- **T0'a `pending_flow_step` VERİLMEDİ — tasarım bu yüzden değişti.** İlk kurgu T0 için ayrı
+  bir `FlowStep` ekliyordu; o yol REDDEDİLDİ.
+  *Gerekçe:* öğrencilerin çoğu hiçbir butona basmayacak ve adım süresiz askıda kalacaktı.
+  `EvaluateDailyTriggersCommand:435` (`findStudentIdsWithPendingFlow()`) bekleyen akışı olan
+  öğrencileri gece kararından DIŞLIYOR, `shouldSendM1()` de `false` dönüyor — yani T0'a yanıt
+  vermeyen her öğrenci dönemin tamamı boyunca T1-T4 ve M1 almayacaktı. Müdahale, en kalabalık
+  grup için sessizce iptal olurdu. Çıkış dalı bunun yerine `pending_flow_step === null`
+  bölgesinde karşılanıyor.
+
+- **Mutlak sessizlik: `mesaj_cikisi_at` kolonu.** Bayrak ve tarih TEK kolonda (dolu = çıkış
+  istendi); ayrı boolean eklenmedi çünkü bu projede elle tutulan ikili alanlar birbirinden
+  sapıyor. `silence_until`'dan AYRI: o alan "ne zamana kadar" tutuyor, üç çıkış noktasının
+  hepsinde yazılıyor ve süresizliği `şimdi + 36500 gün` diye uydurma bir tarihle kodluyor —
+  "kim kalıcı çıktı" sorusu ancak eşikle cevaplanabiliyordu. Yeni alan talebin ANI'nı tutuyor
+  ve eşiksiz sorgulanabiliyor (kullanıcı isteği).
+  *Kapsam:* dolu olduğu an öğrenciye HİÇBİR mesaj gönderilmiyor — "akış tamamlandı"
+  bilgilendirmesi, seçenek hatırlatması ve günlük sınır duyurusu dahil — ve kuyrukta zamanı
+  gelmiş proaktif satırlar atlanıyor. İkincisi şart: susturma yalnızca KARAR anında
+  denetlendiği için, çıkıştan ÖNCE kuyruğa girmiş bir mesaj çıkıştan SONRA gidebiliyordu
+  (`findDue()` yalnızca `sentAt IS NULL AND targetAt <= NOW()` sorar).
+  *"Merhaba" istisnası YALNIZCA `serbest` kaynak için geçerli* — aşağıdaki bağlam maddesi
+  bu kuralı aynı gün daralttı.
+  *Nerede:* `StudentProfile::$mesajCikisiAt` · `migrations/Version20261126100000.php` ·
+  `WhatsAppWebhookController` muhafızı · `DispatchScheduledMessagesCommand` +
+  `ScheduledMessage::markSkipped()` (satır park edilir, `wamid` null kalır ki gerçek
+  gönderimden ayrılabilsin) · `/isletim` kontrol 5.
+
+- **Akış İÇİNDEKİ "Mesaj göndermeyin" butonları mutlak sessizliğe TABİ DEĞİL.** Zaman dalının
+  dönüş süresi sorusunda ve 72 saat hatırlatmasında aynı metin sıradan susturma üretiyor.
+  *Gerekçe:* orada öğrenci "ne zaman dönelim?" sorusuna cevap veriyor — sürmekte olan bir
+  ilişkinin içinde "şimdilik dur". Boştayken kendiliğinden yazan öğrenci ise hiçbir şey
+  sorulmamışken ayrılmak istiyor. Aynı metin, farklı bağlam, farklı sonuç. Çakışmayı önleyen
+  şey `pending_flow_step === null` muhafızı: o olmasa bu dal akış içi buton tıklamalarını
+  kaçırıp öğrenciye yanlış muameleyi uygulardı.
+
+- **Çıkış talebinde "önce gönder sonra kaydet" kuralından BİLİNÇLİ sapma.** Bu dalda önce
+  kaydedilip flush ediliyor, sonra onay gönderiliyor.
+  *Gerekçe:* başarısızlığın iki yönü eşit değil. Önce gönderilse ve gönderim patlasa çıkış
+  KAYDEDİLMEZDİ — öğrenci "göndermeyin" demesine rağmen mesaj almaya devam ederdi. Şimdiki
+  sırada gönderim patlarsa talep yine UYGULANIR, öğrenci yalnızca onayı görmez. Bir talebi
+  kaybetmek yerine bir onayı kaybetmeyi seçiyoruz.
+
+- **Süresiz çıkış dalı kendi kapanış metnini aldı.** `zamanDonusKapanis` *"belirttiğiniz
+  zamanda tekrar sizinle iletişime geçeceğiz"* diyor ve üç dalın hepsinde kullanılıyordu.
+  7/14 gün için doğru, ama süresizde dönüş otomatik değil — sistem tutmayacağı bir söz
+  veriyordu. Yeni metin sözü kaldırıyor, "Merhaba" ile dönüş yolunu koruyor (bu, öğrenciye
+  gidecek SON mesaj olduğu için dönüş yolu burada söylenmek zorunda).
+  *Nerede:* `EngagementFlowMessages::cikisKapanis()`. Loglama şablonu mevcut iki noktada
+  `ZamanDonusKapanis` olarak korundu. Meta'da sürüm gerekmedi: reaktif, serbest metin.
+
+- **Türkçe "İ" tuzağı — testle bulundu, `php -l` ve `lint:container` yakalamadı.**
+  `mb_strtolower('İ')` tek bir `i` değil, `i` + U+0307 (birleşen nokta) üretiyor. Bu yüzden
+  büyük harfle yazılmış "MESAJ GÖNDERMEYİN" normalize edilince hedef dizgiye eşit çıkmıyor ve
+  öğrencinin açık çıkış talebi SESSİZCE yok sayılıyordu. (CLAUDE.md'deki "Python'ın `upper()`
+  Türkçe `i → İ` yapmaz" notunun aynadaki hali.)
+  *Çözüm:* `normalizeEslesmeMetni()` — `İ` ve `I`, küçültmeden ÖNCE `i`'ye eşlenir. `I → i`
+  Türkçe'nin kendi kuralına (`I → ı`) aykırı; kasıtlı, çünkü karşılaştırma tek bir sabit
+  ifadeyle yapılıyor. Genel amaçlı küçültme olarak kullanılmamalı. `merhaba` için sonucun
+  değişmediği testle doğrulandı.
+
+---
+
 ## 2026-11-23
 
 - **Prod alan adı `kym.anadolu.edu.tr` olarak belirlendi.** `prod-tasima-plani.md`'de açık

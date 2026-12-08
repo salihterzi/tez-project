@@ -60,8 +60,13 @@ class EngagementFlowService
      * şimdi fiilen süresiz sayılacak kadar uzun bir değer). Geri dönüş otomatik değil,
      * öğrencinin kendi isteğiyle (bkz. `WhatsAppWebhookController::handleKararAgaciYaniti()`'teki
      * "Merhaba" ile yeniden etkinleştirme dalı) oluyor.
+     *
+     * 2026-11-26: `private`'tan `public`'e alındı. Açık çıkış talebi webhook denetleyicisinde
+     * karşılanıyor ({@see \App\Controller\WhatsAppWebhookController::mesajCikisiniKaydet()}) ve
+     * oraya ikinci bir 36500 yazmak, bu projede üç kez görülmüş "elle yazılan değer kaynağından
+     * sapar" hatasını tekrarlamak olurdu. Tek kaynak burada.
      */
-    private const int SESSIZLIK_SURESIZ_GUN = 36500;
+    public const int SESSIZLIK_SURESIZ_GUN = 36500;
 
     /**
      * M1, yalnızca T2/T3/T4 tetiklendiğinde, Normal fazdayken, öğrencinin geçerli bir
@@ -225,7 +230,19 @@ class EngagementFlowService
         $profile->setCurrentState(StudentState::AraVermis);
         $profile->setPendingFlowStep(null);
 
-        return new FlowOutcome(EngagementFlowMessages::zamanDonusKapanis($persona), null, WhatsAppTemplate::ZamanDonusKapanis);
+        // 2026-11-26: süresiz dal AYRI metin alıyor. `zamanDonusKapanis` "belirttiğiniz zamanda
+        // tekrar sizinle iletişime geçeceğiz" diyor — 7/14 gün için doğru, ama süresizde dönüş
+        // otomatik DEĞİL ve bu söz tutulmazdı. Loglama şablonu üç dalda da ZamanDonusKapanis
+        // kalıyor: mantıksal nokta aynı, yalnızca metin ayrıldı.
+        //
+        // `mesaj_cikisi_at` burada YAZILMAZ — mutlak sessizlik bu dala ait değil (bkz.
+        // StudentProfile::$mesajCikisiAt docblock'undaki bağlam ayrımı): öğrenci "ne zaman
+        // dönelim?" sorusuna cevap veriyor, sürmekte olan bir ilişkinin içinde.
+        $mesaj = ZamanDonusSuresi::MesajGonderilmesin === $yanit
+            ? EngagementFlowMessages::cikisKapanis($persona)
+            : EngagementFlowMessages::zamanDonusKapanis($persona);
+
+        return new FlowOutcome($mesaj, null, WhatsAppTemplate::ZamanDonusKapanis);
     }
 
     // --- Dal 2: Zorluk (eğitmen/destek yönlendirmesi YOK; tek açık uçlu istisna: "notumu bırak") ---
@@ -327,6 +344,12 @@ class EngagementFlowService
         $profile->setSilenceUntil($simdi->modify(sprintf('+%d days', $gun)));
         $profile->setCurrentState(StudentState::AraVermis);
 
-        return new FlowOutcome(EngagementFlowMessages::zamanDonusKapanis($persona), null, WhatsAppTemplate::ZamanDonusKapanis);
+        // 2026-11-26: süresiz dal kendi metnini alıyor — bkz. self::zamanDonusSuresiYanitiIsle()
+        // içindeki aynı ayrım ve `mesaj_cikisi_at`'in niye burada da yazılmadığı.
+        $mesaj = self::SESSIZLIK_SURESIZ_GUN === $gun
+            ? EngagementFlowMessages::cikisKapanis($persona)
+            : EngagementFlowMessages::zamanDonusKapanis($persona);
+
+        return new FlowOutcome($mesaj, null, WhatsAppTemplate::ZamanDonusKapanis);
     }
 }

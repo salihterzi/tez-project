@@ -36,8 +36,19 @@ migrate: ## Doctrine migration'larını çalıştır
 cache-clear: ## Cache temizle
 	$(PHP) bin/console cache:clear
 
-test: ## Testleri çalıştır
+test: ## Testleri çalıştır (önce bir kez `make test-sema`)
 	$(PHP) bin/phpunit
+
+# 2026-11-26: testler AYRI bir şemada çalışıyor. Doctrine test ortamında DB adına `_test`
+# ekliyor (config/packages/doctrine.yaml `when@test` → dbname_suffix), yani dev verisi
+# etkilenmiyor — ama o şema elle oluşturulup `app` kullanıcısına yetki verilmeli, aksi halde
+# testler "Access denied for user 'app' to database 'whatsapp_messenger_test'" ile düşer.
+# Yeni migration eklendiğinde bu hedef TEKRAR çalıştırılmalı.
+test-sema: ## Test şemasını oluştur/güncelle (whatsapp_messenger_test)
+	docker compose exec -T database sh -c 'mysql --default-character-set=utf8mb4 -u root -p"$$MYSQL_ROOT_PASSWORD" -e "\
+		CREATE DATABASE IF NOT EXISTS whatsapp_messenger_test DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; \
+		GRANT ALL PRIVILEGES ON whatsapp_messenger_test.* TO \"app\"@\"%\"; FLUSH PRIVILEGES;"'
+	$(PHP) sh -c 'APP_ENV=test bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing'
 
 # --- Tez projesi denetim kısayolları (2026-11-11) ---
 denetim: ## Doküman ↔ kod çelişki taraması

@@ -138,6 +138,89 @@ final class EngagementFlowMessages
         };
     }
 
+    /**
+     * Açık çıkış talebinin ("mesaj göndermeyin") onayı — 2026-11-26, kullanıcı kararı.
+     *
+     * Niye {@see self::zamanDonusKapanis()}'tan AYRI: o metin "belirttiğiniz zamanda tekrar
+     * sizinle iletişime geçeceğiz" diyor. "1 hafta sonra"/"2 hafta sonra" dallarında doğru,
+     * ama çıkış talebinde dönüş OTOMATİK DEĞİL — öğrenci bir zaman belirtmedi, tam tersini
+     * söyledi. Sistem tutmayacağı bir söz veriyordu.
+     *
+     * "Merhaba" sözü BİLEREK metnin içinde: mutlak sessizliğin tek istisnası o ve öğrenci
+     * bunu bilmezse çıkış tek yönlü bir kapı olur. Bu, bu mesajdan sonra öğrenciye gidecek
+     * SON mesajdır — geri dönüş yolunu burada söylemezsek bir daha söyleyemeyiz.
+     *
+     * Reaktif (24 saat penceresi) ve serbest metin olarak gidiyor: metni kodda değiştirmek
+     * yeterli, Meta'da şablon sürümü yükseltmek GEREKMEZ.
+     */
+    public static function cikisKapanis(Persona $persona): string
+    {
+        return match ($persona) {
+            Persona::GencYakinlik => 'Anlaşıldı, bundan sonra mesaj göndermeyeceğim 🙂 Fikrin değişirse "Merhaba" yazman yeterli, kaldığımız yerden devam ederiz.',
+            Persona::YetiskinYakinlik => 'Anlaşıldı, bundan sonra size mesaj göndermeyeceğiz. Fikriniz değişirse "Merhaba" yazmanız yeterli; mesajlar yeniden başlar.',
+            Persona::IleriYasYakinlik => 'Anlaşıldı, bundan sonra size mesaj göndermeyeceğiz. Fikriniz değişirse "Merhaba" yazmanız yeterli; mesajlar yeniden başlar.',
+        };
+    }
+
+    /**
+     * "Mesaj göndermeyi durdur" yazıldığında sorulan ONAY sorusu (2026-11-26, kullanıcı
+     * kararı). Çıkış ancak bu soru onaylanırsa uygulanır.
+     *
+     * İKİ VARYANT ve ayrım kritik: `$geriDonusVarMi = false` olan dal (tanıtım bağlamı)
+     * GERİ DÖNÜŞSÜZ bir karar alıyor ve öğrenci bunu onaylamadan ÖNCE bilmek zorunda.
+     * Bilgilendirilmiş onamın gereği; "geri alınamaz" ibaresini onay anında söylemiyorsak
+     * öğrenci neye onay verdiğini bilmiyor demektir.
+     *
+     * Tepkisel ve interaktif butonlu gidiyor ({@see \App\Enum\CikisOnayi::BUTONLAR}) —
+     * Meta şablonu gerekmez.
+     */
+    public static function cikisOnayiSorusu(Persona $persona, bool $geriDonusVarMi): string
+    {
+        if ($geriDonusVarMi) {
+            return match ($persona) {
+                Persona::GencYakinlik => 'Emin misin? Onaylarsan mesaj göndermeyi tamamen bırakırım. Fikrin değişirse "Merhaba" yazarak geri dönebilirsin.',
+                Persona::YetiskinYakinlik => 'Emin misiniz? Onaylarsanız mesaj göndermeyi tamamen bırakacağız. Fikriniz değişirse "Merhaba" yazarak geri dönebilirsiniz.',
+                Persona::IleriYasYakinlik => 'Emin misiniz? Onaylarsanız mesaj göndermeyi tamamen bırakacağız. Fikriniz değişirse "Merhaba" yazarak geri dönebilirsiniz.',
+            };
+        }
+
+        return match ($persona) {
+            Persona::GencYakinlik => 'Emin misin? Onaylarsan sana bir daha yazmayacağım ve bu işlem geri alınamaz.',
+            Persona::YetiskinYakinlik => 'Emin misiniz? Onaylarsanız size bir daha yazmayacağız ve bu işlem geri alınamaz.',
+            Persona::IleriYasYakinlik => 'Emin misiniz? Onaylarsanız size bir daha yazmayacağız ve bu işlem geri alınamaz.',
+        };
+    }
+
+    /** Öğrenci onay sorusuna "Hayır, devam" dedi — çıkış uygulanmadı (2026-11-26). */
+    public static function cikisIptal(Persona $persona): string
+    {
+        return match ($persona) {
+            Persona::GencYakinlik => 'Tamam, devam ediyoruz 🙂 İstediğin an yeniden yazabilirsin.',
+            Persona::YetiskinYakinlik => 'Tamam, devam ediyoruz. İstediğiniz an yeniden yazabilirsiniz.',
+            Persona::IleriYasYakinlik => 'Tamam, devam ediyoruz. İstediğiniz an yeniden yazabilirsiniz.',
+        };
+    }
+
+    /**
+     * TANITIM (T0) bağlamındaki çıkış talebinin onayı — 2026-11-26, kullanıcı kararı.
+     *
+     * {@see self::cikisKapanis()}'TAN AYRI OLMAK ZORUNDA: o metin *"Fikriniz değişirse
+     * 'Merhaba' yazmanız yeterli; mesajlar yeniden başlar"* diyor. T0 çıkışı GERİ DÖNÜŞSÜZ
+     * ({@see \App\Enum\MesajCikisiKaynagi::Tanitim}) olduğu için o metni bu dalda göndermek
+     * öğrenciye yalan söylemek olurdu — tutulamayacak bir söz.
+     *
+     * Dönüş sözü YOK, ama kapı da yüzüne kapatılmıyor: talebin not edildiği söyleniyor ve
+     * konu kapanıyor. Bu, öğrenciye gidecek SON mesajdır.
+     */
+    public static function tanitimCikisKapanis(Persona $persona): string
+    {
+        return match ($persona) {
+            Persona::GencYakinlik => 'Anlaşıldı, sana mesaj göndermeyeceğim. Araştırmaya katılmak istemediğini not ettim; bu konuda bir daha yazmayacağım. İyi çalışmalar!',
+            Persona::YetiskinYakinlik => 'Anlaşıldı, size mesaj göndermeyeceğiz. Araştırmaya katılmak istemediğinizi not ettik; bu konuda bir daha size yazmayacağız. İyi çalışmalar.',
+            Persona::IleriYasYakinlik => 'Anlaşıldı, size mesaj göndermeyeceğiz. Araştırmaya katılmak istemediğinizi not ettik; bu konuda bir daha size yazmayacağız. İyi çalışmalar.',
+        };
+    }
+
     public static function zamanDonusKapanis(Persona $persona): string
     {
         return match ($persona) {
@@ -239,6 +322,40 @@ final class EngagementFlowMessages
             Persona::GencYakinlik => 'Mesajın alındı 🙂 Gün sayısını her mesajda bir kez güncelleyebiliyoruz — bir sonraki mesajımızda yeniden değiştirebilirsin.',
             Persona::YetiskinYakinlik => 'Mesajınız alındı. Gün sayısını her mesajda bir kez güncelleyebiliyoruz — bir sonraki mesajımızda yeniden değiştirebilirsiniz.',
             Persona::IleriYasYakinlik => 'Mesajınız alındı. Gün sayısını her mesajda bir kez güncelleyebiliyoruz — bir sonraki mesajımızda yeniden değiştirebilirsiniz.',
+        };
+    }
+
+    /**
+     * Tanıtım (T0) mesajından sonra öğrenciden gelen İLK mesaja verilen karşılık (2026-12-08,
+     * kullanıcı kararı) — oturum bildirim dalının dördüncü varyantı, bkz.
+     * {@see \App\Controller\WhatsAppWebhookController::oturumBildirimiGonder()}.
+     *
+     * NİYE AYRI BİR METİN: bu dal önceden {@see self::akisTamamlandiBilgilendirmesi()}'ne
+     * düşüyordu ve öğrenci ilk temasta "Bu konuşmayı tamamlamıştık, bekleyen bir soru yok"
+     * cümlesini görüyordu — tamamlanmış bir konuşma YOKTU, T0 öğrencinin gördüğü ilk mesajdı.
+     * Aynı yanlışlık {@see self::gunlukKontrolSerbestMetin()} için 2026-10-30'da zaten
+     * düzeltilmişti; T0 kanalı o düzeltmeyi almamıştı (T0, {@see \App\Enum\ScheduledMessageKind}
+     * kuyruğundan geçmediği için `oturum_kaynagi` ile ayırt edilemiyor, bağlam
+     * {@see \App\Entity\StudentProfile::$tanitimYanitiBekleniyorAt} işaretçisinden okunuyor).
+     *
+     * İÇERİK T0'IN KENDİ SÖZÜYLE HİZALI: `tanitim_t0_v2_*` gövdesi "ankette belirttiğin
+     * çalışma günlerine göre gelecek" ve "arada bir de kısa bir durum sorusu gelebilir"
+     * diyor; bu metin aynı iki şeyi tekrarlar, yeni bir söz vermez. Üçüncü cümle öğrencinin
+     * gerçekten yapabileceği tek ayarı söylüyor (bkz.
+     * {@see \App\Controller\WhatsAppWebhookController::gunSayisiTalebiMi()}).
+     *
+     * ÇIKIŞTAN BİLEREK BAHSEDİLMEZ: T0 gövdesi nasıl durdurulacağını zaten söylüyor, ikinci
+     * kez hatırlatmak ilk temasta çıkışa davet olurdu.
+     *
+     * Butonsuz ve şablonsuz: öğrencinin kendi mesajına karşılık, yani 24 saatlik yanıt
+     * penceresi içinde gidiyor — Meta onayı gerekmez.
+     */
+    public static function tanitimYanitiAlindi(Persona $persona): string
+    {
+        return match ($persona) {
+            Persona::GencYakinlik => 'Mesajın geldi 🙂 Hatırlatmalar ankette belirttiğin çalışma günlerinde gelecek; arada bir de kısa bir durum sorusu olabilir. Çalışma günü sayını değiştirmek istersen 1-7 arası bir sayı yazman yeterli. İyi çalışmalar!',
+            Persona::YetiskinYakinlik => 'Mesajınız geldi. Hatırlatmalar ankette belirttiğiniz çalışma günlerinde gelecek; arada bir de kısa bir durum sorusu olabilir. Çalışma günü sayınızı değiştirmek isterseniz 1-7 arası bir sayı yazmanız yeterli. İyi çalışmalar.',
+            Persona::IleriYasYakinlik => 'Mesajınız geldi. Hatırlatmalar ankette kendiniz belirttiğiniz çalışma günlerinde gelecek; arada bir de kısa bir durum sorusu olabilir. Çalışma günü sayınızı değiştirmek isterseniz 1-7 arası bir sayı yazmanız yeterli. İyi çalışmalar.',
         };
     }
 

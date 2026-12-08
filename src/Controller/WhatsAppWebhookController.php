@@ -6,7 +6,9 @@ use App\Conversation\ConversationPrompt;
 use App\Entity\ConversationMessage;
 use App\Entity\Ogrenci;
 use App\Entity\StudentProfile;
+use App\Enum\CikisOnayi;
 use App\Enum\FlowStep;
+use App\Enum\MesajCikisiKaynagi;
 use App\Enum\ScheduledMessageKind;
 use App\Enum\WeeklyHoursAvailable;
 use App\Enum\WhatsAppTemplate;
@@ -15,6 +17,7 @@ use App\Repository\SentMessageLogRepository;
 use App\Repository\StudentProfileRepository;
 use App\Service\ConversationManager;
 use App\Service\EngagementFlowMessages;
+use App\Service\EngagementFlowService;
 use App\Service\MessageFrequencyPolicy;
 use App\Service\MessageGeneratorService;
 use App\Service\OturumMesajLoglayici;
@@ -299,15 +302,138 @@ class WhatsAppWebhookController extends AbstractController
         // {@see OturumMesajLoglayici}'nin docblock'u).
         $this->oturumMesajlari->gelenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $text, $whatsappMessageId, $simdi);
 
+        // TANITIM (T0) BAĞLAMI (2026-11-26, kullanıcı kararı) — bu mesaj, T0 gönderildikten
+        // sonra öğrenciden gelen İLK mesaj mı? Bağlam yalnızca burada okunabilir: işaretçi
+        // hemen temizleniyor, çünkü "ilk mesaj" bir kez olur ve ikinci mesaj artık T0'a yanıt
+        // sayılmaz. Değer yerel bir değişkene alınıp İKİ yerde kullanılıyor: aşağıdaki çıkış
+        // dalında (kaynak `tanitim` mi `serbest` mi) ve oturum bildirim dalında (T0'a özgü
+        // karşılık metni, bkz. {@see self::oturumBildirimiGonder()}).
+        //
+        // Temizleme HEMEN flush ediliyor: aşağıdaki dalların bir kısmı flush ETMEDEN return
+        // ediyor (örn. mutlak sessizlik muhafızı) ve işaretçi diskte kalırsa öğrencinin ikinci
+        // mesajı da T0 bağlamında sayılırdı — geri dönüşsüz çıkış gibi ağır bir sonuç için
+        // kabul edilemez bir kayma.
+        $tanitimBaglami = $profil->tanitimYanitiBekleniyorMu();
+        if ($tanitimBaglami) {
+            $profil->setTanitimYanitiBekleniyorAt(null);
+            $this->studentProfileRepository->getEntityManager()->flush();
+        }
+
         // 2026-10-18 (kullanıcı kararı): "Merhaba" ile yeniden etkinleştirme, günlük mesaj
         // sayacından TAMAMEN MUAF -- hem öğrencinin bu mesajı hem sistemin verdiği onay yanıtı
         // sayılmaz (Sınav Günü/72s hatırlatması gibi, kendi başına ayrı bir istisna kanalı).
         // Bu yüzden sayaç kontrolünden ÖNCE değerlendirilir -- aksi halde bu mesajın kendisi
         // sayaca girip (ya da sınırı aşıp günlük kapanışı tetikleyip) susturmayı kaldırma
         // işlevini bozardı.
+        // 2026-11-26 (kullanıcı kararı): `cikistanDonusMumkunMu()` koşulu eklendi. TANITIM (T0)
+        // bağlamında çıkmış öğrenci "Merhaba" yazsa da DÖNMEZ — ilk temasta, sistemi hiç
+        // görmeden istemediğini söyledi; bu, akışın içinde "şimdilik dur" demekten farklı bir
+        // karar (bkz. {@see \App\Enum\MesajCikisiKaynagi}). Koşul sağlanmazsa akış aşağıdaki
+        // mutlak sessizlik muhafızına düşer ve öğrenciye hiçbir yanıt gitmez.
+        //
+        // Çıkışı OLMAYAN (yalnızca `silence_until`'ı olan, örn. "2 hafta sonra" demiş) öğrenci
+        // etkilenmez: `cikistanDonusMumkunMu()` çıkış yoksa `false` döndüğü için koşul ayrıca
+        // `!mesajCikisiIstendiMi()` ile birleştirildi.
         if (null === $profil->getPendingFlowStep() && $this->isReactivationMessage($text)
-            && null !== $profil->getSilenceUntil() && $profil->getSilenceUntil() > $simdi) {
+            && null !== $profil->getSilenceUntil() && $profil->getSilenceUntil() > $simdi
+            && (!$profil->mesajCikisiIstendiMi() || $profil->cikistanDonusMumkunMu())) {
             $this->susturulmusOgrenciyiYenidenEtkinlestir($profil, $ogrenci, $from);
+
+            return;
+        }
+
+        // MUTLAK SESSİZLİK (2026-11-26, kullanıcı kararı) — öğrenci açıkça "mesaj göndermeyin"
+        // demişse bu noktadan sonraki HİÇBİR dal çalışmaz: "akış tamamlandı" bilgilendirmesi,
+        // seçenek hatırlatması, günlük sınır duyurusu, karar ağacı yanıtı... hiçbiri. Öğrenci
+        // ayrılmak istediğini söyledi; ona "şunu da yazabilirsin" demek istediğinin tersi.
+        //
+        // Sırası ZORUNLU olarak "Merhaba" dalından SONRA: o dal mutlak sessizliğin TEK
+        // istisnası ve çıkış onay metninde verilen sözün ({@see EngagementFlowMessages::cikisKapanis()})
+        // karşılığı. Önce gelse öğrenci bir daha asla dönemezdi.
+        //
+        // Günlük sayaç BİLEREK artırılmıyor: o sayacın işi diyalog uzunluğunu sınırlamak,
+        // burada diyalog yok. Öğrencinin yazdığı olgusu yukarıdaki `gelenKaydet()` ile zaten
+        // kayda geçti.
+        if ($profil->mesajCikisiIstendiMi()) {
+            $this->logger->info('Karar ağacı: öğrenci mesaj çıkışı istemişti — mutlak sessizlik, yanıt gönderilmedi.', [
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+                'mesajCikisiAt' => $profil->getMesajCikisiAt()?->format('Y-m-d H:i:s'),
+                'metin' => $text,
+            ]);
+
+            return;
+        }
+
+        // ÇIKIŞ ONAYI BEKLENİYOR (2026-11-26, kullanıcı kararı) — öğrenci ifadeyi yazdı,
+        // "emin misiniz?" soruldu, şimdi yanıtı geldi. Çıkış ANCAK burada uygulanıyor.
+        //
+        // Sırası ZORUNLU: mutlak sessizlik muhafızından SONRA (çıkış henüz uygulanmadığı için
+        // o muhafaza zaten devreye girmez) ama çıkış ifadesi dallarından ve router'dan ÖNCE —
+        // öğrencinin bu mesajı bekleyen bir soruya yanıt, akışa ait bir girdi değil.
+        //
+        // TANINMAYAN YANIT = İPTAL: öğrenci "Evet, durdur"/"Hayır, devam" dışında bir şey
+        // yazdıysa onay düşer ve mesaj NORMAL yoluna devam eder (return YOK). Gerekçe: bekleyen
+        // onayı süresiz tutmak, haftalar sonra başka bir bağlamda yazılmış bir "Evet"i çıkış
+        // onayı saymak riskini doğururdu. Onaylanmamış bir çıkış, uygulanmamış çıkıştır.
+        if ($profil->cikisOnayiBekleniyorMu()) {
+            $yanit = CikisOnayi::fromButonMetni($text);
+
+            if (CikisOnayi::Evet === $yanit) {
+                $this->mesajCikisiniKaydet($profil, $ogrenci, $from, $simdi, $profil->getMesajCikisiKaynagi() ?? MesajCikisiKaynagi::Serbest);
+
+                return;
+            }
+
+            if (CikisOnayi::Hayir === $yanit) {
+                $this->cikisOnayiniIptalEt($profil, $ogrenci, $from, $simdi, true);
+
+                return;
+            }
+
+            $this->cikisOnayiniIptalEt($profil, $ogrenci, $from, $simdi, false);
+        }
+
+        // AÇIK ÇIKIŞ TALEBİ — KOŞULSUZ (2026-11-26, kullanıcı kararı).
+        //
+        // {@see self::CIKIS_IFADESI} hiçbir butonun metni DEĞİL, bu yüzden bağlamdan bağımsız
+        // olarak denetlenebiliyor: öğrenci akışın ortasında da olsa, boşta da olsa bu ifadeyi
+        // yazdıysa niyeti tek. Muhafaza GEREKMEZ, yan yol GEREKMEZ — ifadenin ayrık olması
+        // çakışma kavramını ortadan kaldırıyor.
+        //
+        // Kaynak, tanıtım bağlamı işaretçisinden geliyor: akış açıkken bu işaretçi zaten
+        // temizlenmiş olur (dispatcher temizliyor), yani `serbest` çıkar ve öğrenci "Merhaba"
+        // ile dönebilir. Yalnızca T0'dan sonraki İLK mesajda `tanitim` olur.
+        if ($this->isCikisMessage($text)) {
+            $this->cikisOnayiIste(
+                $profil,
+                $ogrenci,
+                $from,
+                $simdi,
+                $tanitimBaglami ? MesajCikisiKaynagi::Tanitim : MesajCikisiKaynagi::Serbest,
+            );
+
+            return;
+        }
+
+        // GEÇİCİ — T0'ın mevcut buton metni ({@see self::GECIS_CIKIS_IFADESI}). `_v3`
+        // onaylandığında bu dal tamamen silinecek.
+        //
+        // Yukarıdakinin aksine `pending_flow_step === null` MUHAFAZASI ZORUNLU ve kozmetik
+        // değil: bu ifade akış İÇİNDEKİ iki butonun ("Mesaj göndermeyin") metniyle aynı ve o
+        // butonların sonucu FARKLI (sıradan susturma, mutlak sessizlik değil). Muhafaza olmasa
+        // bu dal onların tıklamalarını kaçırıp öğrenciye yanlış muameleyi uygulardı.
+        //
+        // T0 bu muhafazaya takılmıyor çünkü T0 bilerek `pending_flow_step` YAZMIYOR — yazsaydı
+        // butona hiç basmayan öğrenciler `EvaluateDailyTriggersCommand`'in gece kararından
+        // dönem boyunca dışlanırdı (bkz. StudentProfile::$tanitimYanitiBekleniyorAt).
+        if (null === $profil->getPendingFlowStep() && $this->isGecisCikisMessage($text)) {
+            $this->cikisOnayiIste(
+                $profil,
+                $ogrenci,
+                $from,
+                $simdi,
+                $tanitimBaglami ? MesajCikisiKaynagi::Tanitim : MesajCikisiKaynagi::Serbest,
+            );
 
             return;
         }
@@ -381,11 +507,24 @@ class WhatsAppWebhookController extends AbstractController
         if (null === $profil->getPendingFlowStep()) {
             // Her akış kapanışında / oturumda YALNIZCA BİR KEZ (2026-10-28, kullanıcı kararı).
             // Bayrak, yeni bir oturum başladığında StudentProfile::oturumuBaslat() içinde
-            // sıfırlanır. 2026-10-30 (kullanıcı kararı): bu TEK hak artık üç metni birlikte
+            // sıfırlanır. 2026-10-30 (kullanıcı kararı): bu TEK hak artık dört metni birlikte
             // yönetiyor (bkz. oturumBildirimiGonder()) — hangisi önce çıkarsa diğerleri de o
             // oturumda bir daha çıkmaz; öğrenci serbest metnine zaten bir kez karşılık almış
             // olur, ikinci bir "şunu yapabilirsin" mesajı gürültü olurdu.
-            if ($profil->akisTamamlandiBildirildiMi()) {
+            //
+            // TANITIM (T0) BAĞLAMI BU HAKKIN DIŞINDA (2026-12-08, kullanıcı kararı): T0 bir
+            // oturum AÇMIYOR ({@see \App\Command\SendTanitimCommand} `oturumuBaslat()`
+            // çağırmaz, çünkü ScheduledMessage kuyruğundan geçmiyor), dolayısıyla bu bayrak
+            // haftalar önceki bir oturumdan kalma `true` olabilir ve öğrencinin İLK TEMASA
+            // verdiği yanıt sessizce karşılıksız kalırdı — tam da 28 Ekim'de "sistem bozuk
+            // görünüyor" diye kapatılan deliğin aynısı, en kritik anda.
+            //
+            // SINIRSIZ MESAJ RİSKİ YOK: bağlam kendi başına tek seferlik. İşaretçi bu isteğin
+            // en başında temizlenip HEMEN flush edildi (bkz. yukarıdaki `$tanitimBaglami`),
+            // yani bu muafiyet T0 gönderimi başına en fazla bir kez devreye girer. Bayrak
+            // aşağıda yine yazılır: öğrencinin İKİNCİ mesajı normal "oturumda bir kez"
+            // kuralına tabi ve sessiz kalınır.
+            if (!$tanitimBaglami && $profil->akisTamamlandiBildirildiMi()) {
                 $this->logger->info('Karar ağacı: bekleyen akış yok, bildirim bu oturumda zaten gönderilmiş — atlandı.', [
                     'ogrenciNo' => $ogrenci->getOgrenciNo(),
                     'metin' => $text,
@@ -394,7 +533,7 @@ class WhatsAppWebhookController extends AbstractController
                 return;
             }
 
-            $this->oturumBildirimiGonder($profil, $ogrenci, $from, $text, null !== $gunSayisiTalebi);
+            $this->oturumBildirimiGonder($profil, $ogrenci, $from, $text, null !== $gunSayisiTalebi, $tanitimBaglami);
 
             return;
         }
@@ -404,6 +543,35 @@ class WhatsAppWebhookController extends AbstractController
         $sonuc = $this->kararAgaciRouter->yanitiIsle($profil, $text, $persona, $simdi);
 
         if (null === $sonuc) {
+            // GEÇİCİ — AKIŞ İÇİNDE ESKİ İFADEYLE ÇIKIŞ TALEBİ (2026-11-26). `_v3`
+            // onaylandığında bu blok tamamen silinecek: yeni ifade
+            // ({@see self::CIKIS_IFADESI}) zaten en başta KOŞULSUZ yakalanıyor, yani akış
+            // içinde ayrı bir yan yola ihtiyaç kalmıyor. Bu blok yalnızca eski buton metnini
+            // ELLE yazan öğrenci için var.
+            //
+            // Eski gerekçe (geçiş dalı için geçerli): yukarıdaki geçiş dalı
+            // `pending_flow_step === null` ile korunduğu için akış açıkken çalışmıyor. Bu, tek
+            // başına bırakıldığında ciddi bir kusurdu: her T1-T4/M1 gönderimi bir bekleyen adım
+            // yazıyor ({@see \App\Command\DispatchScheduledMessagesCommand}, T2 için
+            // `TETIKLEYICI_SECENEK_YANITI_BEKLENIYOR`) ve öğrenci yanıtlamadıkça o adım
+            // kalıyor. Yani dönem içinde "mesaj göndermeyin" yazan öğrenci büyük olasılıkla
+            // akışın İÇİNDE oluyor ve talebi hiç tanınmıyordu — karşılığında "seçeneklerden
+            // birini seçin" alıyordu. Öğrenci ayrılmak istediğini söylerken ona menü sunmak.
+            //
+            // ÇAKIŞMA YOK, çünkü sıra doğru: akışın KENDİ eşleştiricisi ZATEN çalıştı
+            // (`$sonuc` yukarıda hesaplandı). `ZamanDonusSorusu`/`Hatirlatma72Saat`'te
+            // "Mesaj göndermeyin" geçerli bir buton yanıtı olduğu için orada `$sonuc` dolu
+            // döner ve buraya HİÇ düşmez — o dalların sıradan susturma davranışı korunur.
+            // Buraya yalnızca akışın TANIMADIĞI metin geliyor.
+            //
+            // Kaynak zorunlu olarak `serbest`: `pending_flow_step` dolu olduğu için bu bir T0
+            // bağlamı olamaz (T0 bekleyen adım yazmıyor), yani öğrenci "Merhaba" ile dönebilir.
+            if ($this->isGecisCikisMessage($text)) {
+                $this->cikisOnayiIste($profil, $ogrenci, $from, $simdi, MesajCikisiKaynagi::Serbest);
+
+                return;
+            }
+
             // 2026-10-28 (kullanıcı kararı): tanınmayan metne OTURUMDA BİR KEZ "seçeneklerden
             // birini seçin" hatırlatması gider; öğrenci devam ederse sessiz kalınır. Akış
             // KAPANMAZ — öğrenci bu uyarıdan sonra da butona basıp devam edebilir.
@@ -478,6 +646,38 @@ class WhatsAppWebhookController extends AbstractController
     private const string YENIDEN_ETKINLESTIRME_KELIMESI = 'merhaba';
 
     /**
+     * Öğrencinin mesajları tamamen durdurmak için yazması gereken ifade (2026-11-26,
+     * kullanıcı kararı — "mesaj göndermeyin"den buna çevrildi).
+     *
+     * NİYE DEĞİŞTİ: eski ifade AYNI ZAMANDA iki akışın buton metniydi
+     * (`ZamanDonusSorusu`, `Hatirlatma72Saat`). Aynı dizginin bağlama göre iki farklı anlam
+     * taşıması, çıkış dalının `pending_flow_step === null` ile korunmasını ve akış içinde
+     * ayrı bir yan yol açılmasını gerektiriyordu. Bu ifade HİÇBİR butonun metni olmadığı için
+     * çakışma kavramı ortadan kalkıyor: koşulsuz, en başta denetlenebiliyor.
+     */
+    private const string CIKIS_IFADESI = 'mesaj göndermeyi durdur';
+
+    /**
+     * GEÇİCİ (2026-11-26) — tanıtım (T0) şablonunun ŞU ANDAKİ buton metni.
+     *
+     * `tanitim_t0_v2` Meta'da bu metinle onaylı ve şablon gövdesi Meta'da saklandığı için
+     * butonu değiştirmek sürüm yükseltmek demek (`_v3` + yeniden onay). Kullanıcı kararı:
+     * kod şimdi sadeleşsin, şablon sonra yükseltilsin — böylece onay beklenirken T0 gönderimi
+     * hiç kesilmiyor.
+     *
+     * Bu ifade akış içi butonlarla ÇAKIŞTIĞI için {@see self::CIKIS_IFADESI}'nin aksine
+     * koşulsuz denetlenemez; `pending_flow_step === null` muhafazası ona özgüdür.
+     *
+     * `_v3` ONAYLANDIĞINDA SİLİNECEKLER (tek tek, hepsi bu sabite bağlı):
+     *   1. bu sabit
+     *   2. {@see self::isGecisCikisMessage()}
+     *   3. `handleKararAgaciYaniti()`'teki "GEÇİCİ" etiketli, muhafazalı çıkış dalı
+     *   4. router `null` döndüğünde devreye giren "GEÇİCİ" etiketli yan yol
+     * Geriye koşulsuz tek bir çıkış dalı kalır.
+     */
+    private const string GECIS_CIKIS_IFADESI = 'mesaj göndermeyin';
+
+    /**
      * Öğrenci başına, bir günde o öğrenciyle karşılıklı gönderilecek/alınacak en fazla TOPLAM
      * mesaj sayısı (gelen+giden, proaktif+reaktif — bkz. {@see \App\Entity\StudentProfile::$dailyMessageCount}'un
      * docblock'u; 2026-10-18, kullanıcı kararı, aynı gün genişletildi).
@@ -494,7 +694,62 @@ class WhatsAppWebhookController extends AbstractController
      */
     private function isReactivationMessage(string $text): bool
     {
-        return self::YENIDEN_ETKINLESTIRME_KELIMESI === mb_strtolower(trim($text, " \t\n\r\0\x0B!.?"));
+        return self::YENIDEN_ETKINLESTIRME_KELIMESI === $this->normalizeEslesmeMetni($text);
+    }
+
+    /**
+     * Serbest metin anahtar kelimelerini ({@see self::YENIDEN_ETKINLESTIRME_KELIMESI},
+     * {@see self::CIKIS_IFADESI}) karşılaştırmaya hazırlar: baştaki/sondaki boşluk ve yaygın
+     * noktalama atılır, Türkçe büyük "İ"/"I" tekilleştirilir, sonra küçük harfe çevrilir.
+     *
+     * TÜRKÇE "İ" TUZAĞI (2026-11-26, duman testi çalıştırılarak bulundu — `php -l` ve
+     * `lint:container` bunu YAKALAMAZ): `mb_strtolower('İ')` tek bir `i` DEĞİL, `i` + U+0307
+     * (birleşen nokta) üretir. Bu yüzden büyük harfle yazılmış "MESAJ GÖNDERMEYİN" normalize
+     * edilince "mesaj göndermeyi̇n" oluyor ve sabitle EŞİT ÇIKMIYOR — öğrencinin açık çıkış
+     * talebi sessizce yok sayılırdı. (CLAUDE.md'deki "Python'ın upper() Türkçe i → İ yapmaz"
+     * notunun aynadaki hali.)
+     *
+     * `I` de `i`'ye eşlenir: İngilizce klavyeden büyük harfle yazan öğrenci onu üretir ve
+     * niyeti yine `i`'dir. Bu, Türkçe'nin kendi kuralına (`I → ı`) aykırı; burada kasıtlı,
+     * çünkü karşılaştırma TEK bir sabit ifadeyle yapılıyor, yani gevşetmenin başka bir
+     * kelimeye bulaşma riski yok. Genel amaçlı bir küçültme fonksiyonu olarak KULLANILMAMALI.
+     *
+     * `merhaba` için sonuç değişmez (hedefte ne `i` ne `I` var) — testle doğrulandı.
+     */
+    private function normalizeEslesmeMetni(string $text): string
+    {
+        return mb_strtolower(str_replace(['İ', 'I'], ['i', 'i'], trim($text, " \t\n\r\0\x0B!.?")));
+    }
+
+    /**
+     * Gelen metin, {@see self::normalizeEslesmeMetni()}'den sonra {@see self::CIKIS_IFADESI}'ne
+     * eşitse true (2026-11-26). Türkçe "İ" tuzağı o yardımcıda açıklanıyor.
+     *
+     * ÇİFT YÖNLÜ İŞ GÖRÜR: hem tanıtım (T0) mesajının "Mesaj göndermeyin" butonu — Meta buton
+     * başlığını olduğu gibi gönderiyor, normalleştirince bu dizgiye düşüyor — hem öğrencinin
+     * kendiliğinden yazdığı metin. Enum'lardaki `fromButonMetni()` metotlarının aksine (onlar
+     * birebir, harfe duyarlı eşleşir) kasıtlı olarak esnek; testle doğrulanan kabul edilen
+     * biçimler: "mesaj göndermeyin", "Mesaj göndermeyin", "Mesaj göndermeyin.",
+     * "  mesaj göndermeyin!  ", "MESAJ GÖNDERMEYİN".
+     *
+     * TAM eşleşme aranır, "içeriyor mu" DEĞİL: "mesaj göndermeyin lütfen" ve
+     * "merhaba mesaj göndermeyin" çıkış SAYILMAZ (testle doğrulandı). Eş anlamlılar
+     * ("mesaj istemiyorum", "beni listeden çıkar") BİLEREK kapsanmadı: yanlış pozitif riski
+     * taşırlar ve karşılığı, geri alınması öğrencinin ikinci bir eylemine bağlı olan mutlak
+     * sessizlik. Dar ve öngörülebilir tutuldu.
+     */
+    private function isCikisMessage(string $text): bool
+    {
+        return self::CIKIS_IFADESI === $this->normalizeEslesmeMetni($text);
+    }
+
+    /**
+     * GEÇİCİ — {@see self::GECIS_CIKIS_IFADESI} (T0'ın mevcut buton metni) eşleşmesi.
+     * `_v3` onaylandığında bu metot da silinecek.
+     */
+    private function isGecisCikisMessage(string $text): bool
+    {
+        return self::GECIS_CIKIS_IFADESI === $this->normalizeEslesmeMetni($text);
     }
 
     /**
@@ -604,11 +859,207 @@ class WhatsAppWebhookController extends AbstractController
         }
 
         $profil->setSilenceUntil(null);
+        // Mutlak sessizlik de kalkar (2026-11-26). Yoksa `silence_until` temizlenmiş ama
+        // muhafız hâlâ açık kalır ve öğrenci bu onaydan sonra bir daha hiçbir yanıt alamaz —
+        // "kaldığımız yerden devam ederiz" sözü tutulmazdı.
+        $profil->setMesajCikisiAt(null);
+        $profil->setMesajCikisiKaynagi(null);
         $this->studentProfileRepository->getEntityManager()->flush();
         $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, new \DateTimeImmutable());
 
         $this->logger->info('Karar ağacı: öğrenci "Merhaba" yazarak susturmayı kendi isteğiyle sonlandırdı.', [
             'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            'wamid' => $wamid,
+        ]);
+    }
+
+    /**
+     * Öğrenci "mesaj göndermeyin" dedi: çıkışı kaydeder ve TEK bir onay mesajı gönderir
+     * (2026-11-26, kullanıcı kararı). Bu, öğrenciye gidecek son mesajdır.
+     *
+     * EV KURALINDAN BİLİNÇLİ SAPMA — burada "önce gönder sonra kaydet" UYGULANMIYOR, tersi:
+     * önce kaydedilip flush ediliyor, sonra onay gönderiliyor. Projenin geri kalanında önce
+     * gönderim yapılır ki başarısız bir gönderimden sonra tutarsız durum kalmasın. Ama bu
+     * dalda başarısızlığın iki yönü eşit değil:
+     *
+     * - Önce gönderseydik ve gönderim patlasaydı, çıkış KAYDEDİLMEZDİ: öğrenci "mesaj
+     *   göndermeyin" demiş olmasına rağmen mesaj almaya devam ederdi. Sessizce yanlış yönde
+     *   hata.
+     * - Şimdiki sırada gönderim patlarsa çıkış yine kayıtlıdır; öğrenci onay mesajını
+     *   görmez ama talebi UYGULANIR. Yanlış yön değil, eksik bildirim.
+     *
+     * İkincisi kabul edilebilir, birincisi değil. Bir talebi kaybetmek yerine bir onayı
+     * kaybetmeyi seçiyoruz.
+     *
+     * `silence_until` de yazılıyor: gece değerlendirmesini ({@see \App\Service\DailyTriggerEvaluator})
+     * durduran şey hâlâ o alan. `mesaj_cikisi_at` ise mutlak sessizliğin kapısı ve
+     * sorgulanabilir kayıt. İkisi birlikte yazılmalı, biri eksik kalırsa ya proaktif mesaj
+     * sızar ya reaktif yanıt.
+     */
+    /**
+     * Öğrenci "mesaj göndermeyi durdur" yazdı: çıkışı UYGULAMAZ, önce onay ister
+     * (2026-11-26, kullanıcı kararı). Çıkışın kendisi {@see self::mesajCikisiniKaydet()}'te
+     * ve ancak "Evet, durdur" yanıtından sonra.
+     *
+     * KAYNAK ŞİMDİ YAZILIYOR, ÇIKIŞ TARİHİ YAZILMIYOR. Sebebi: `tanitim_yaniti_bekleniyor_at`
+     * öğrencinin ilk mesajında — yani tam da bu mesajda — temizleniyor, bu yüzden "bu T0
+     * bağlamıydı" bilgisi onay adımına taşınmak zorunda. `mesaj_cikisi_at` boş kaldığı için
+     * mutlak sessizlik devreye GİRMEZ ve `/isletim` sorgusu bu öğrenciyi getirmez — doğrusu
+     * da bu, talep henüz tamamlanmadı.
+     *
+     * `pending_flow_step` BİLEREK temizlenmiyor: öğrenci "Hayır, devam" derse yarım kalan
+     * akışına dönebilmeli. Çıkış onaylanırsa {@see self::mesajCikisiniKaydet()} temizliyor.
+     *
+     * Soru İNTERAKTİF BUTONLARLA gidiyor: tepkisel mesaj (24 saat penceresi), Meta şablonu
+     * gerekmiyor. Gönderim başarısız olursa onay bayrağı YAZILMAZ — öğrenci soruyu görmediyse
+     * bekleyen bir onayı olmamalı, aksi halde sonraki herhangi bir mesajı iptal dalına düşerdi.
+     */
+    private function cikisOnayiIste(
+        StudentProfile $profil,
+        Ogrenci $ogrenci,
+        string $from,
+        \DateTimeImmutable $simdi,
+        MesajCikisiKaynagi $kaynak,
+    ): void {
+        $persona = $this->personaResolver->resolve($ogrenci);
+        $mesaj = EngagementFlowMessages::cikisOnayiSorusu($persona, $kaynak->donusMumkunMu());
+
+        try {
+            $waResponse = $this->whatsAppClient->sendInteractiveButtonsMessage($from, $mesaj, CikisOnayi::BUTONLAR);
+        } catch (\Throwable $e) {
+            $this->logger->error('Karar ağacı: çıkış onay sorusu gönderilemedi (istisna) — onay bayrağı yazılmadı.', [
+                'exception' => $e,
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            ]);
+
+            return;
+        }
+
+        $wamid = $waResponse['messages'][0]['id'] ?? null;
+        if (null === $wamid) {
+            $this->logger->error('Karar ağacı: çıkış onay sorusu gönderilemedi (beklenmeyen WhatsApp yanıtı) — onay bayrağı yazılmadı.', [
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+                'whatsappYaniti' => $waResponse,
+            ]);
+
+            return;
+        }
+
+        $profil->setCikisOnayiBekleniyorAt($simdi);
+        $profil->setMesajCikisiKaynagi($kaynak);
+        $this->studentProfileRepository->getEntityManager()->flush();
+        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $simdi);
+
+        $this->logger->info('Karar ağacı: çıkış talebi alındı, onay soruldu — çıkış HENÜZ uygulanmadı.', [
+            'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            'kaynak' => $kaynak->value,
+            'geriDonusVar' => $kaynak->donusMumkunMu(),
+            'wamid' => $wamid,
+        ]);
+    }
+
+    /**
+     * Bekleyen çıkış onayını düşürür (2026-11-26). `$yanitVerildi`, öğrencinin açıkça
+     * "Hayır, devam" demesiyle (true) tanınmayan bir metin yazmasını (false) ayırır: yalnızca
+     * ilkinde iptal mesajı gönderilir. İkincisinde öğrenci onay sorusuna cevap vermedi, başka
+     * bir şey yazdı — ona "iptal ettim" demek yanıltıcı olurdu; mesajı normal yoluna devam
+     * ediyor ve orada kendi karşılığını buluyor.
+     */
+    private function cikisOnayiniIptalEt(
+        StudentProfile $profil,
+        Ogrenci $ogrenci,
+        string $from,
+        \DateTimeImmutable $simdi,
+        bool $yanitVerildi,
+    ): void {
+        $profil->setCikisOnayiBekleniyorAt(null);
+        $profil->setMesajCikisiKaynagi(null);
+        $this->studentProfileRepository->getEntityManager()->flush();
+
+        $this->logger->info('Karar ağacı: bekleyen çıkış onayı düştü.', [
+            'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            'acikcaIptal' => $yanitVerildi,
+        ]);
+
+        if (!$yanitVerildi) {
+            return;
+        }
+
+        $mesaj = EngagementFlowMessages::cikisIptal($this->personaResolver->resolve($ogrenci));
+
+        try {
+            $waResponse = $this->whatsAppClient->sendTextMessage($from, $mesaj);
+        } catch (\Throwable $e) {
+            $this->logger->error('Karar ağacı: çıkış iptal mesajı gönderilemedi — onay zaten düşmüş durumda.', [
+                'exception' => $e,
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            ]);
+
+            return;
+        }
+
+        $wamid = $waResponse['messages'][0]['id'] ?? null;
+        if (null !== $wamid) {
+            $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $simdi);
+        }
+    }
+
+    private function mesajCikisiniKaydet(
+        StudentProfile $profil,
+        Ogrenci $ogrenci,
+        string $from,
+        \DateTimeImmutable $simdi,
+        MesajCikisiKaynagi $kaynak,
+    ): void {
+        $profil->setMesajCikisiAt($simdi);
+        $profil->setMesajCikisiKaynagi($kaynak);
+        // Onay tüketildi (2026-11-26): bayrak kalsa öğrencinin sonraki mesajı — mutlak
+        // sessizlik muhafızı yüzünden hiç buraya gelmese de — mantıksal olarak "hâlâ onay
+        // bekliyor" görünürdü.
+        $profil->setCikisOnayiBekleniyorAt(null);
+        $profil->setSilenceUntil($simdi->modify(sprintf('+%d days', EngagementFlowService::SESSIZLIK_SURESIZ_GUN)));
+        // Bekleyen akış kapatılır: öğrenci ayrılıyor, yarım kalmış bir senaryoyu askıda
+        // tutmanın anlamı yok. Boştaki çıkışta zaten `null`, yani etkisiz. Akış içinden
+        // gelen çıkışta ise gerekli — aksi halde `serbest` bir çıkıştan "Merhaba" ile dönen
+        // öğrenci, haftalar önce açılmış bayat bir adımla devam etmiş olurdu.
+        $profil->setPendingFlowStep(null);
+        $this->studentProfileRepository->getEntityManager()->flush();
+
+        $persona = $this->personaResolver->resolve($ogrenci);
+        // Metin KAYNAĞA göre seçiliyor ve bu zorunlu: `cikisKapanis` "Merhaba yazmanız
+        // yeterli" diye söz veriyor, T0 çıkışında ise dönüş YOK — o metni orada göndermek
+        // yalan olurdu (bkz. EngagementFlowMessages::tanitimCikisKapanis()).
+        $mesaj = MesajCikisiKaynagi::Tanitim === $kaynak
+            ? EngagementFlowMessages::tanitimCikisKapanis($persona)
+            : EngagementFlowMessages::cikisKapanis($persona);
+
+        try {
+            $waResponse = $this->whatsAppClient->sendTextMessage($from, $mesaj);
+        } catch (\Throwable $e) {
+            $this->logger->error('Karar ağacı: çıkış onayı gönderilemedi (istisna) — çıkış YİNE DE kayıtlı, mesajlar duracak.', [
+                'exception' => $e,
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            ]);
+
+            return;
+        }
+
+        $wamid = $waResponse['messages'][0]['id'] ?? null;
+        if (null === $wamid) {
+            $this->logger->error('Karar ağacı: çıkış onayı gönderilemedi (beklenmeyen WhatsApp yanıtı) — çıkış YİNE DE kayıtlı.', [
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+                'whatsappYaniti' => $waResponse,
+            ]);
+
+            return;
+        }
+
+        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $simdi);
+
+        $this->logger->info('Karar ağacı: öğrenci mesaj çıkışı istedi — kaydedildi, onay gönderildi, bundan sonra mutlak sessizlik.', [
+            'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            'kaynak' => $kaynak->value,
+            'donusMumkun' => $kaynak->donusMumkunMu(),
             'wamid' => $wamid,
         ]);
     }
@@ -678,23 +1129,34 @@ class WhatsAppWebhookController extends AbstractController
      * Önceden bu durum sessizce loglanıp bırakılıyordu; öğrenci hiçbir karşılık almadığı için
      * sistem "bozuk" izlenimi veriyordu.
      *
-     * 2026-10-30 (kullanıcı kararı): tek bir metin yerine ÜÇ metinden biri gönderilir, hepsi
-     * oturumdaki AYNI tek hakkı paylaşır (`akis_tamamlandi_bildirildi`):
+     * 2026-10-30 (kullanıcı kararı): tek bir metin yerine DÖRT metinden biri gönderilir
+     * (2026-12-08'de tanıtım varyantı eklendi), hepsi oturumdaki AYNI tek hakkı paylaşır
+     * (`akis_tamamlandi_bildirildi`):
      *
      * 1. Gelen metin SAYI ama tercih hakkı bu oturumda kullanılmış →
      *    {@see EngagementFlowMessages::sayiHakkiKullanildi()}. Öğrenci muhtemelen yanlış
      *    yazdığını düzeltiyor; sessiz kalınsa ayarının değişmediğini hiç öğrenemezdi.
-     * 2. Oturumu günlük kontrol kanalı açtı ve tercih hakkı DURUYOR →
+     * 2. Mesaj, tanıtım (T0) gönderildikten sonra gelen İLK mesaj →
+     *    {@see EngagementFlowMessages::tanitimYanitiAlindi()} (2026-12-08, kullanıcı kararı).
+     *    Önceden bu durum 4. maddeye düşüyor ve öğrenci ilk temasta "Bu konuşmayı
+     *    tamamlamıştık" cümlesini görüyordu — tamamlanmış bir konuşma yoktu.
+     * 3. Oturumu günlük kontrol kanalı açtı ve tercih hakkı DURUYOR →
      *    {@see EngagementFlowMessages::gunlukKontrolSerbestMetin()}. Bu kanalda hiç akış
      *    açılmadığı için (`pending_flow_step` bilerek set edilmez, 2026-10-19) "akış
      *    tamamlandı" demek yanlıştı: hiç konuşma başlamamıştı.
-     * 3. Diğer durumlar → {@see EngagementFlowMessages::akisTamamlandiBilgilendirmesi()}.
+     * 4. Diğer durumlar → {@see EngagementFlowMessages::akisTamamlandiBilgilendirmesi()}.
      *    1. maddenin dışında kalan tüm sayı dizilimlerinde de buraya düşülür, çünkü onay
      *    gönderilmişse gerçekten tamamlanmış bir alışveriş var.
      *
-     * Sıra önemli: 1. koşul 2.'den önce bakılır — kaynak günlük kontrol OLSA BİLE tercih
-     * kullanılmışsa kanal bildirimi gönderilemez, metninin "1-7 arası bir sayı yazabilirsin"
-     * cümlesi o oturumda artık doğru değildir.
+     * SIRA ÖNEMLİ, iki yerde:
+     * - 1. koşul 2. ve 3.'ten önce bakılır — tercih hakkı kullanılmışsa diğer iki metnin
+     *   "1-7 arası bir sayı yazabilirsin" cümlesi o oturumda artık doğru değildir.
+     * - 2. koşul 3.'ten önce bakılır: T0 oturum AÇMADIĞI için `oturum_kaynagi` haftalar
+     *   önceki günlük kontrol mesajından kalma olabilir ve o metin "yukarıdaki butonu
+     *   kullanabilirsin" diyor — T0'ın öyle bir butonu yok.
+     *
+     * `$tanitimBaglami` için "oturumda bir kez" hakkı ÇAĞIRAN TARAFTA atlanır (bkz.
+     * {@see self::handleKararAgaciYaniti()}); gerekçesi orada.
      *
      * Çağrıldığı noktada iki koşul zaten sağlanmıştır: oturum mesaj limiti aşılmamıştır
      * (aşılmışsa akış açıkken {@see self::gunlukMesajSiniriniBildir()}, kapalıyken sessizlik
@@ -706,16 +1168,18 @@ class WhatsAppWebhookController extends AbstractController
      * {@see self::markUnansweredRepliesIfAny()} ve `gunlukMesajiKaydet()` tarafından çağıran
      * tarafta zaten kaydedilmiştir.
      */
-    private function oturumBildirimiGonder(StudentProfile $profil, Ogrenci $ogrenci, string $from, string $text, bool $gelenSayiMi): void
+    private function oturumBildirimiGonder(StudentProfile $profil, Ogrenci $ogrenci, string $from, string $text, bool $gelenSayiMi, bool $tanitimBaglami): void
     {
         $persona = $this->personaResolver->resolve($ogrenci);
         $varyant = match (true) {
             $gelenSayiMi => 'sayi_hakki_kullanildi',
+            $tanitimBaglami => 'tanitim_yaniti',
             ScheduledMessageKind::GunlukKontrol === $profil->getOturumKaynagi() => 'gunluk_kontrol_serbest_metin',
             default => 'akis_tamamlandi',
         };
         $mesaj = match ($varyant) {
             'sayi_hakki_kullanildi' => EngagementFlowMessages::sayiHakkiKullanildi($persona),
+            'tanitim_yaniti' => EngagementFlowMessages::tanitimYanitiAlindi($persona),
             'gunluk_kontrol_serbest_metin' => EngagementFlowMessages::gunlukKontrolSerbestMetin($persona),
             default => EngagementFlowMessages::akisTamamlandiBilgilendirmesi($persona),
         };

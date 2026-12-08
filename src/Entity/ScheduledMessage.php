@@ -210,6 +210,27 @@ class ScheduledMessage
         return $this;
     }
 
+    /**
+     * Satırı GÖNDERMEDEN kapatır (2026-11-26) — kuyruktan düşsün ama izi kalsın.
+     *
+     * `sentAt` yazılıyor çünkü {@see \App\Repository\ScheduledMessageRepository::findDue()}
+     * kuyruğu ondan okuyor; aksi halde satır her 15 dakikada yeniden değerlendirilirdi.
+     * `wamid` BİLEREK `null` kalıyor: orada gerçek bir Meta mesaj kimliği yok ve uydurma bir
+     * değer yazmak, kolonu okuyan analizin onu gerçek gönderim sanmasına yol açardı. Sebep
+     * `lastError`'a yazılıyor.
+     *
+     * Atlananı gerçekten gönderilenden ayırmanın yolu `wamid IS NULL`. Gerçek gönderimin
+     * kaydı ayrıca {@see \App\Entity\SentMessageLog}'da durur, atlananın durmaz.
+     */
+    public function markSkipped(\DateTimeImmutable $at, string $reason): static
+    {
+        $this->sentAt = $at;
+        $this->lastAttemptAt = $at;
+        $this->lastError = $reason;
+
+        return $this;
+    }
+
     public function markAttemptFailed(\DateTimeImmutable $attemptAt, string $error): static
     {
         $this->lastAttemptAt = $attemptAt;

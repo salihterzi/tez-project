@@ -6,6 +6,7 @@ use App\Enum\BarrierType;
 use App\Enum\FlowStep;
 use App\Enum\GozlemYontemi;
 use App\Enum\EnrollmentMotivation;
+use App\Enum\MesajCikisiKaynagi;
 use App\Enum\MotivasyonResponse;
 use App\Enum\Phase;
 use App\Enum\PreferredStudyTime;
@@ -348,6 +349,119 @@ class StudentProfile
 
     #[ORM\Column(name: 'silence_until', type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $silenceUntil = null;
+
+    /**
+     * Öğrencinin "mesaj göndermeyin" dediği an (2026-11-26, kullanıcı kararı). `null`: demedi.
+     *
+     * BAYRAK VE TARİH TEK KOLONDA (dolu = çıkış istendi). Ayrı bir boolean eklenmedi: bu
+     * projede elle tutulan ikili alanlar birbirinden sapıyor (üç sapma bulundu, biri veri
+     * kaybı riskiydi).
+     *
+     * {@see self::$silenceUntil}'DEN AYRI, ikisi birbirinin yerine geçmez:
+     *
+     * - `silence_until` "ne zamana kadar susulacak" tutar; ÜÇ çıkış noktasının hepsinde (bu
+     *   dal + Zaman dalının dönüş süresi sorusu + 72 saat hatırlatması) yazılır ve gece
+     *   değerlendirmesini ({@see \App\Service\DailyTriggerEvaluator}) durduran şey odur.
+     *   Süresizliği `şimdi + 36500 gün` diye uydurma bir tarihle kodladığı için "kim kalıcı
+     *   çıktı" sorusu ancak "tarihi çok uzaksa" eşiğiyle cevaplanabiliyordu.
+     * - Bu alan TALEBİN ALINDIĞI AN'ı tutar, yalnızca açık çıkış talebinde yazılır ve
+     *   MUTLAK SESSİZLİĞİN tek kapısıdır. Sorgulanabilir olması kullanıcı isteğiydi:
+     *   `SELECT student_id, mesaj_cikisi_at FROM student_profile WHERE mesaj_cikisi_at IS NOT NULL`
+     *   artık eşiksiz ve kesin.
+     *
+     * MUTLAK SESSİZLİK: dolu olduğu an bu öğrenciye HİÇBİR mesaj gönderilmez — "akış
+     * tamamlandı" bilgilendirmesi, seçenek hatırlatması ve günlük sınır duyurusu dahil
+     * ({@see \App\Controller\WhatsAppWebhookController}) — ve kuyrukta zamanı gelmiş proaktif
+     * satırlar da atlanır ({@see \App\Command\DispatchScheduledMessagesCommand}). İkincisi
+     * şart: susturma yalnızca KARAR anında denetlendiği için, çıkıştan ÖNCE kuyruğa girmiş bir
+     * mesaj çıkıştan SONRA gidebiliyordu.
+     *
+     * TEK İSTİSNA "Merhaba": öğrenci kendi isteğiyle dönebilir ve o dal bu alanı
+     * `silence_until` ile birlikte temizler. Çıkış onay metni bu sözü veriyor
+     * ({@see \App\Service\EngagementFlowMessages::cikisKapanis()}).
+     *
+     * NİYE AKIŞ İÇİ BUTONLAR BUNU YAZMAZ: Zaman dalının dönüş süresi sorusunda ya da 72 saat
+     * hatırlatmasında "Mesaj göndermeyin"e basan öğrenci, "ne zaman dönelim?" sorusuna
+     * cevap veriyor — sürmekte olan bir ilişkinin içinde "şimdilik dur" demek. Boştayken
+     * kendiliğinden yazan öğrenci ise hiçbir şey sorulmamışken ayrılmak istiyor. Aynı metin,
+     * farklı bağlam, farklı sonuç (2026-11-26, kullanıcı kararı).
+     *
+     * ÇEKİLME DEĞİL: yalnızca mesaj gönderimini durdurur. Öğrenci veri setinde kalır ve
+     * davranış kayıtları (`LoginLog`/`MateryalErisimLog`) birikmeye devam eder. Araştırmadan
+     * çekilme ayrı bir haktır ve bilinçli olarak buraya BAĞLANMAMIŞTIR (gerekçe: KARARLAR.md
+     * 2026-11-25) — etik kurul onam formu görülmeden modellenemez.
+     */
+    #[ORM\Column(name: 'mesaj_cikisi_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $mesajCikisiAt = null;
+
+    /**
+     * Çıkış talebinin hangi bağlamda geldiği — geri dönüşün mümkün olup olmadığını bu belirler
+     * (2026-11-26, kullanıcı kararı). Gerekçe ve bedeli: {@see MesajCikisiKaynagi}.
+     *
+     * `mesaj_cikisi_at` ile AYNI anda yazılır; ikisi birlikte anlam taşır (ne zaman + nereden).
+     * Bu, "bayrak + tarih ayrı alan tutma" kuralının istisnası DEĞİL: orada aynı bilgi iki
+     * yere yazılıyordu, burada iki FARKLI bilgi var.
+     */
+    #[ORM\Column(
+        name: 'mesaj_cikisi_kaynagi',
+        enumType: MesajCikisiKaynagi::class,
+        nullable: true,
+        columnDefinition: "ENUM('tanitim','serbest') DEFAULT NULL",
+    )]
+    private ?MesajCikisiKaynagi $mesajCikisiKaynagi = null;
+
+    /**
+     * Tanıtım (T0) mesajı gönderildi ve öğrenciden henüz HİÇBİR mesaj gelmedi — yani bundan
+     * sonra gelen ilk mesaj T0 BAĞLAMINDADIR (2026-11-26, kullanıcı kararı).
+     * {@see \App\Command\SendTanitimCommand} başarılı gönderimden sonra yazar; öğrencinin ilk
+     * mesajında (içeriği ne olursa olsun) VEYA bir sonraki proaktif mesaj gerçekten
+     * gönderildiğinde ({@see \App\Command\DispatchScheduledMessagesCommand}) temizlenir —
+     * ikincisi olmadan "son gönderdiğimiz mesaj T0'dı" iddiası bayatlıyordu.
+     *
+     * İKİ OKUYUCUSU VAR, ikisi de {@see \App\Controller\WhatsAppWebhookController}'da:
+     * çıkış talebinin kaynağı ({@see self::$mesajCikisiKaynagi} — `tanitim` geri dönüşsüz) ve
+     * ilk temasa verilen karşılığın metni
+     * ({@see \App\Service\EngagementFlowMessages::tanitimYanitiAlindi()}, 2026-12-08).
+     *
+     * NİYE `pending_flow_step` DEĞİL — bu alanın bütün varlık sebebi: o kolon
+     * `findStudentIdsWithPendingFlow()` üzerinden {@see \App\Command\EvaluateDailyTriggersCommand}
+     * (satır ~435) tarafından okunuyor ve dolu olan öğrenciyi gece kararından TAMAMEN dışlıyor;
+     * {@see \App\Service\EngagementFlowService::shouldSendM1()} de `false` dönüyor. Öğrencilerin
+     * çoğu T0'ın butonlarına hiç basmayacağı için adım süresiz askıda kalır ve o öğrencilere
+     * dönem boyunca T1-T4 ve M1 HİÇ gönderilmezdi — müdahale, en kalabalık grup için sessizce
+     * iptal olurdu. Bu alan o sorguya girmez, dolayısıyla hiçbir şeyi dışlamaz; tek işi
+     * gelen ilk mesajın bağlamını söylemek.
+     */
+    #[ORM\Column(name: 'tanitim_yaniti_bekleniyor_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $tanitimYanitiBekleniyorAt = null;
+
+    /**
+     * Öğrenci "mesaj göndermeyi durdur" yazdı ve ONAY bekleniyor (2026-11-26, kullanıcı
+     * kararı). `null`: bekleyen bir onay yok.
+     *
+     * Çıkış İKİ ADIMLI: ifade yazılır → bu alan yazılır + "emin misiniz?" sorulur → öğrenci
+     * onaylarsa {@see self::$mesajCikisiAt} yazılır. Yani bu alan dolu olduğu sürece çıkış
+     * HENÜZ UYGULANMAMIŞTIR; mutlak sessizlik devrede değildir ve `/isletim`'in
+     * `mesaj_cikisi_at IS NOT NULL` sorgusu bu öğrenciyi getirmez — doğrusu da bu, talep
+     * tamamlanmadı.
+     *
+     * NİYE YİNE `pending_flow_step` DEĞİL: aynı sebep ({@see self::$tanitimYanitiBekleniyorAt}
+     * docblock'u). O kolon `findStudentIdsWithPendingFlow()` üzerinden gece kararından
+     * dışlanmaya yol açıyor; onay sorusunu yanıtsız bırakan öğrenci dönem boyunca T1-T4/M1
+     * alamazdı. Bu alan hiçbir dışlama sorgusuna girmez.
+     *
+     * BAĞLAM NASIL KORUNUYOR: onay beklenirken {@see self::$mesajCikisiKaynagi} ZATEN yazılır
+     * ({@see self::$mesajCikisiAt} ise yazılmaz). Sebebi şu: `tanitim_yaniti_bekleniyor_at`
+     * öğrencinin ilk mesajında — yani tam da ifadeyi yazdığı mesajda — temizleniyor, bu yüzden
+     * onay adımına geldiğimizde "bu T0 bağlamıydı" bilgisi başka bir yerde durmak zorunda.
+     * Sonuç: kaynak dolu ama çıkış boş bir ara durum olabilir; ikisi birlikte okunmalı.
+     *
+     * SÜRE SINIRI YOK (kullanıcı kararı, projedeki diğer işaretçilerle tutarlı): onay
+     * yanıtsız kalırsa alan durur, hiçbir şeyi engellemez. Öğrenci ifadeyi tekrar yazarsa
+     * soru yeniden sorulur.
+     */
+    #[ORM\Column(name: 'cikis_onayi_bekleniyor_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $cikisOnayiBekleniyorAt = null;
 
     #[ORM\Column(name: 'last_message_sent_at', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $lastMessageSentAt = null;
@@ -747,6 +861,98 @@ class StudentProfile
         $this->touch();
 
         return $this;
+    }
+
+    public function getMesajCikisiAt(): ?\DateTimeImmutable
+    {
+        return $this->mesajCikisiAt;
+    }
+
+    public function setMesajCikisiAt(?\DateTimeImmutable $mesajCikisiAt): static
+    {
+        $this->mesajCikisiAt = $mesajCikisiAt;
+        $this->touch();
+
+        return $this;
+    }
+
+    /**
+     * Öğrenci açıkça "mesaj göndermeyin" dedi mi — mutlak sessizliğin tek kapısı
+     * ({@see self::$mesajCikisiAt}). Tarihle karşılaştırma YOK: alan dolu olduğu an çıkış
+     * yürürlüktedir, `silence_until`'ın "tarihi çok uzak mı?" eşiğine ihtiyaç kalmaz.
+     */
+    public function mesajCikisiIstendiMi(): bool
+    {
+        return null !== $this->mesajCikisiAt;
+    }
+
+    public function getMesajCikisiKaynagi(): ?MesajCikisiKaynagi
+    {
+        return $this->mesajCikisiKaynagi;
+    }
+
+    public function setMesajCikisiKaynagi(?MesajCikisiKaynagi $kaynak): static
+    {
+        $this->mesajCikisiKaynagi = $kaynak;
+        $this->touch();
+
+        return $this;
+    }
+
+    /**
+     * Öğrenci "Merhaba" yazarak geri dönebilir mi (2026-11-26).
+     *
+     * Çıkış yoksa `false` döner — "geri dönülecek bir şey yok" demek; çağıran taraf zaten
+     * `mesajCikisiIstendiMi()` ile birlikte kullanıyor. Kaynak `null` ama çıkış dolu olan bir
+     * satır (bu alan eklenmeden önce yazılmış olabilecek bir kayıt) GÜVENLİ tarafa düşer:
+     * dönüş mümkün sayılır, çünkü geri dönüşsüzlük yalnızca açıkça `tanitim` kaynağı için
+     * verilmiş bir karar.
+     */
+    public function cikistanDonusMumkunMu(): bool
+    {
+        if (null === $this->mesajCikisiAt) {
+            return false;
+        }
+
+        return null === $this->mesajCikisiKaynagi || $this->mesajCikisiKaynagi->donusMumkunMu();
+    }
+
+    public function getTanitimYanitiBekleniyorAt(): ?\DateTimeImmutable
+    {
+        return $this->tanitimYanitiBekleniyorAt;
+    }
+
+    public function setTanitimYanitiBekleniyorAt(?\DateTimeImmutable $at): static
+    {
+        $this->tanitimYanitiBekleniyorAt = $at;
+        $this->touch();
+
+        return $this;
+    }
+
+    /** Bundan sonra gelen ilk mesaj tanıtım (T0) bağlamında mı sayılacak. */
+    public function tanitimYanitiBekleniyorMu(): bool
+    {
+        return null !== $this->tanitimYanitiBekleniyorAt;
+    }
+
+    public function getCikisOnayiBekleniyorAt(): ?\DateTimeImmutable
+    {
+        return $this->cikisOnayiBekleniyorAt;
+    }
+
+    public function setCikisOnayiBekleniyorAt(?\DateTimeImmutable $at): static
+    {
+        $this->cikisOnayiBekleniyorAt = $at;
+        $this->touch();
+
+        return $this;
+    }
+
+    /** Öğrencinin çıkış talebi onay bekliyor mu — çıkış HENÜZ uygulanmadı demek. */
+    public function cikisOnayiBekleniyorMu(): bool
+    {
+        return null !== $this->cikisOnayiBekleniyorAt;
     }
 
     public function getLastMessageSentAt(): ?\DateTimeImmutable

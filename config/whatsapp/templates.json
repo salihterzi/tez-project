@@ -2971,5 +2971,89 @@
         ]
       }
     ]
+  },
+  {
+    "name": "tanitim_t0_v3_gy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Selam {{1}}! Biz Yönetim Bilişim Sistemleri Bölümü'nden yazıyoruz 👋 Kişisel iletişim formunu doldururken WhatsApp'tan hatırlatma almayı işaretlemiştin, o yüzden buradayız. Hatırlatmalar, ankette belirttiğin çalışma günlerine göre gelecek — {{2}}. Arada bir de kısa bir durum sorusu gelebilir. İstemediğin an \"mesaj göndermeyi durdur\" yazman yeterli; onayını alıp hemen keseriz 🙂",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet",
+              "haftada 4 gün"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Tamam"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "tanitim_t0_v3_yy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, biz Yönetim Bilişim Sistemleri Bölümü'nden yazıyoruz 👋 Kişisel iletişim formunu doldururken WhatsApp'tan hatırlatma almayı işaretlemiştiniz. Hatırlatmalar, ankette belirttiğiniz çalışma günlerinize göre gelecek — {{2}}. Arada bir de kısa bir durum sorusu gelebilir. Dilediğiniz an \"mesaj göndermeyi durdur\" yazmanız yeterli; onayınızı alıp hemen keseriz 🙂",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet",
+              "haftada 4 gün"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Tamam"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "tanitim_t0_v3_iy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, biz Yönetim Bilişim Sistemleri Bölümü'nden yazıyoruz 👋 Kişisel iletişim formunda WhatsApp'tan hatırlatma almayı işaretlemiştiniz. Hatırlatmalar, ankette kendiniz belirttiğiniz çalışma günlerine göre gelecek — {{2}}. Sıklığı siz belirlersiniz; arada bir de kısa bir durum sorusu gelebilir. Durdurmak için \"mesaj göndermeyi durdur\" yazmanız yeterli; onayınızı alıp hemen keseriz 🙂",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet",
+              "haftada 4 gün"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Tamam"
+          }
+        ]
+      }
+    ]
   }
 ]

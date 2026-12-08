@@ -94,6 +94,30 @@ class DispatchScheduledMessagesCommand extends Command
 
     private function gonder(ScheduledMessage $kayit, \DateTimeImmutable $simdi): bool
     {
+        // MUTLAK SESSİZLİK (2026-11-26, kullanıcı kararı) — "mesaj göndermeyin" demiş
+        // öğrenciye kuyruktaki satır GÖNDERİLMEZ.
+        //
+        // Niye karar anındaki denetim yetmiyor: susturma yalnızca gece 02:30'da
+        // ({@see \App\Service\DailyTriggerEvaluator}) bakılıyordu ve `findDue()` sadece
+        // `sentAt IS NULL AND targetAt <= NOW()` soruyor. `observed_days` yüzünden hedef günü
+        // birkaç gün ileride olan bir satır, arada gelen çıkış talebine RAĞMEN gönderiliyordu —
+        // yani öğrenci "göndermeyin" dedikten SONRA giden proaktif bir mesaj.
+        //
+        // `markSkipped()` ile park ediliyor, silinmiyor: `wamid` null kalır (gerçek gönderimden
+        // ayırt edilebilsin), sebep `last_error`'a yazılır. `false` DÖNDÜRÜLMÜYOR — bu bir
+        // başarısızlık değil bilinçli bir atlama; `false` satırı "tekrar denenecek" sayardı.
+        $ogrenciProfili = $this->studentProfileRepository->find($kayit->getStudentId());
+        if (null !== $ogrenciProfili && $ogrenciProfili->mesajCikisiIstendiMi()) {
+            $kayit->markSkipped($simdi, 'Atlandı: öğrenci "mesaj göndermeyin" dedi (mutlak sessizlik).');
+            $this->logger->info('Zamanlanmış mesaj: öğrenci mesaj çıkışı istemişti — gönderilmedi, park edildi.', [
+                'ogrenciNo' => $kayit->getStudentId(),
+                'sablon' => $kayit->getTemplateMetaName(),
+                'targetAt' => $kayit->getTargetAt()->format('Y-m-d H:i:s'),
+            ]);
+
+            return true;
+        }
+
         try {
             $waResponse = $this->templateSender->sendTemplateMessage(
                 $kayit->getTelefon(),
@@ -125,6 +149,21 @@ class DispatchScheduledMessagesCommand extends Command
         }
 
         $kayit->markSent($simdi, $wamid);
+
+        // TANITIM BAĞLAMI BURADA SONA ERER (2026-11-26, kullanıcı kararı).
+        //
+        // `tanitim_yaniti_bekleniyor_at`, "öğrenciye gönderdiğimiz son mesaj T0'dı" demek
+        // için var ({@see \App\Entity\StudentProfile::$tanitimYanitiBekleniyorAt}). Eskiden
+        // YALNIZCA öğrencinin ilk mesajında temizleniyordu ve bu bir delikti: T0'a hiç yanıt
+        // vermeyen öğrencide işaretçi süresiz kalıyordu, oysa dispatcher ona T1-T4/M1/Günlük
+        // Kontrol göndermeye devam ediyordu. Hafta 8'de "mesaj göndermeyin" yazan öğrencinin
+        // talebi iki aylık mesaj akışına tepkiydi, ama kod bunu "ilk temasta reddetti" sayıp
+        // GERİ DÖNÜŞSÜZ çıkış uyguluyordu — en ağır sonucun yanlış öğrenciye uygulanması.
+        //
+        // SÜRE SINIRI BİLİNÇLİ OLARAK YOK (kullanıcı kararı): "son gönderdiğimiz mesaj T0'dı"
+        // kuralı tek başına yeterli görüldü. Yani hiç tetiklenmemiş bir öğrencide T0 bağlamı
+        // haftalar sonra da geçerli kalır. Bunu "eksik" sanıp zaman karşılaştırması eklemeyin.
+        $ogrenciProfili?->setTanitimYanitiBekleniyorAt(null);
 
         if (ScheduledMessageKind::SinavGunu === $kayit->getKind()) {
             // T1-T4'ten bağımsız, kişiselleştirilmemiş zorunlu bilgilendirme — hiçbir mutasyon
