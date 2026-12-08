@@ -12,6 +12,71 @@ verdik" sorusunu tek dosyadan cevaplamak için.
 
 ## 2026-12-08
 
+- **Anket formu `v12` ile kod arasındaki Soru 6 uçurumu kapatıldı: import tarafına eşleme
+  katmanı** (`PreferredStudyTime::fromAnketEtiketi()`).
+  *Bulunan arıza:* `v12` seçenekleri ARALIKLI etiketlerle sunuyor (`Sabah (06:00–12:00)`,
+  `Öğleden sonra (12:00–17:00)`, `Akşam (17:00–22:00)`, `Gece (22:00 sonrası)`,
+  `Belirli bir saat yok`) ve hiçbiri enum değerleriyle eşleşmiyordu. `tryFrom()` her satırda
+  `null` dönüyor, saat tercihi **hiç kaydedilmiyordu** — yalnızca bir uyarı sayacı artıyordu,
+  yani sessiz veri kaybı.
+  *Niye form değil kod değişti:* aralıklı etiketler öğrenciye daha anlaşılır; enum değerlerini
+  uzun etiketlere çevirmek ise `columnDefinition` + migration + mevcut 11 satırın dönüşümü
+  demekti. Ayrıca M1 butonları 20 karakter sınırına takılıyor, yani kısa değerler zorunlu.
+  Eşleme katmanı üç kaynağı birden kabul ediyor: `v12` etiketleri, çıplak enum değerleri (eski
+  form) ve M1 buton metinleri.
+  *İKİ GERÇEK TUZAK, ikisi de docx okunarak bulundu:* (1) etiketlerdeki boşluklar **kırılmaz
+  boşluk** (U+00A0), aralık çizgisi **en dash** (U+2013) — düz boşluk/tire ile yazılmış bir
+  eşleme sessizce başarısız olurdu; normalleştirme ikisini de düzleştiriyor. (2) Türkçe
+  küçültme: `mb_strtolower('SONRASI')` → `sonrasi`, hedef `sonrası`. Bu metotta `I → ı`
+  eşlenmek ZORUNDA — denetleyicideki `normalizeEslesmeMetni()`'nin `I → i` kuralının TERSİ, ve
+  orada o kural doğru (tek bir ASCII anahtar ifade). İki normalleştirici bilinçli olarak ayrı.
+  *ÇOKLU SEÇİM:* form "birden fazla işaretleyebilirsiniz" diyor ama `preferred_study_time` tek
+  bir değer ve `temsilciSaat()` tek bir saat dönüyor. Karar: **ilk tanınan dilim kullanılır** ve
+  komut bunu AYRI bir uyarı satırı olarak yazar — seçim sessizce yutulmuyor. Kalıcı çözüm
+  (formu tek seçime çevirmek ya da listeyi ayrı kolonda saklamak) açık madde.
+  *Uçtan uca doğrulandı:* test şemasında gerçek bir `.xlsx` ile `app:import-ybs-anketi`
+  koşuldu — `Gece (22:00 sonrası)` → Gece/23:00, çoklu hücre → Sabah/09:00 + uyarı,
+  `Belirli bir saat yok` → Değişken/saat yok.
+
+- **`student_term` artık YARIYIL olarak kabul ediliyor (1-8).** `v12` formu "Kaçıncı
+  yarıyıldasınız?" diye soruyor ve 1.-8. yarıyıl sunuyor; eski form "2. dönem / 3. dönem"
+  diyordu.
+  *Eklenen doğrulama:* aralık 1-8 dışındaki değer reddedilir (uyarı sayacına yazılır).
+  Önceden metindeki her sayı kabul ediliyordu — `"2020"` yazan bir hücre sessizce
+  `student_term = 2020` oluyordu (duman testiyle doğrulandı).
+  *ANLAM KAYDI, dokümanları etkiliyor:* yarıyıl ≠ sınıf. `CLAUDE.md`'deki "birincil örneklem
+  3. sınıf" ifadesi bu alanın diliyle **5./6. yarıyıl** demektir; `student_term = 3` diye
+  filtrelemek 2. sınıfı seçer. Alan şu an kodda hiçbir kararda OKUNMUYOR (yalnızca anketten
+  yazılıyor), yani tuzak henüz bir sorguya dönüşmedi — örneklem filtresi yazılırken buraya
+  bakılmalı. Ayrıca `v12` sekiz yarıyılın tamamını kabul ediyor, yani form artık örneklemi
+  daraltmıyor; "birincil örneklem 3. sınıf" kararıyla birlikte gözden geçirilmeli.
+
+- **Anket Soru 6'ya "Gece" seçeneği eklendi, 23:00'a eşlendi.**
+  *Yalnızca ANKET seçeneği:* M1 akışının saat sorusu Sabah/Öğle/Akşam olarak KALIYOR — sebebi
+  WhatsApp'ın mesaj başına **3 buton** sınırı, ki "Gece" 2026-10-12'de tam bu yüzden
+  kaldırılmıştı. Ankette böyle bir sınır yok. Asimetri bilinçli ve yeni değil: "Değişken" de
+  ankette var, butonlarda yok.
+  *Saat eşlemesi:* Sabah 09:00 · Öğle 13:00 · Akşam 19:00 · **Gece 23:00** · Değişken `null`.
+  *KABUL EDİLEN BEDEL:* bu tercihi işaretleyen öğrenciye proaktif mesaj gerçekten **23:00-23:15**
+  arasında gider (dispatcher 15 dakikada bir koşuyor). İki sonucu var ve ikisi de kayda geçti:
+  (1) **onam formunda gece gönderimi açıkça belirtilmelidir**, aksi halde öğrenciye
+  söylenmemiş bir şey yapılır; (2) T0 şu an yalnızca GÜN sözü veriyor, saat sözü hiç vermiyor —
+  bu haliyle çelişki yok, ama T0'a saat bilgisi eklenirse `_v4` gerekir.
+  *Kalıcı kilit DEĞİL:* 14 günlük deneme penceresinden sonra öğrencinin kendi etkileşiminden
+  türeyen bir gözlem ({@see GozlemYontemi::SecenekBBireysel}) 23:00'dan 4 saatten fazla saparsa
+  tercihin önüne geçer.
+  *Nerede:* `PreferredStudyTime::Gece` + `temsilciSaat()`, `StudentProfile`'ın
+  `columnDefinition`'ı ve `migrations/Version20261208120000.php` (değer enum listesinin SONUNA
+  eklendi — araya sokmak mevcut satırların dönüşümünü riske atardı; sona ekleme MySQL 8'de
+  tabloyu yeniden yazmıyor). Dev ve test şemalarına uygulandı.
+  *Yan etki:* `fromButonMetni()` aslında `tryFrom()` olduğu için saat sorusu adımında "Gece"
+  YAZAN öğrenci de artık kabul edilir (önceden seçenek hatırlatması alıyordu) — senaryo
+  tablosunda 21b.
+  *Testler:* `tests/Enum/PreferredStudyTimeTest.php` — beş dilimin saat eşlemesi ve dizgi
+  eşleşmesi. Eşleme tablosu `cases()` sayısıyla karşılaştırıldığı için yeni bir dilim eklenip
+  saati yazılmazsa test düşer (`php -l` bunu yakalamaz, `UnhandledMatchError` ancak gece 02:30
+  işi koşarken ortaya çıkardı).
+
 - **Tanıtım (T0) mesajına verilen ilk yanıt artık kendi metnini alıyor** — yeni
   `EngagementFlowMessages::tanitimYanitiAlindi()`, oturum bildirim dalının DÖRDÜNCÜ varyantı.
   *Gerekçe:* T0'a "Tamam" diyen öğrenci `akisTamamlandiBilgilendirmesi()`'ne düşüyor ve ilk

@@ -74,6 +74,9 @@ class ImportYbsAnketiCommand extends Command
 
     private const int BATCH_SIZE = 200;
 
+    /** Soru 4'ün en yüksek yanıtı — `v12` formu "8. yarıyıl ve üzeri" ile bitiyor. */
+    private const int EN_YUKSEK_YARIYIL = 8;
+
     /** @var string[] */
     private const array FIELDS = [
         'ogrenciNo', 'studentTerm', 'weeklyHoursAvailable',
@@ -121,9 +124,23 @@ class ImportYbsAnketiCommand extends Command
             $io->warning(sprintf('%d satırda ogrenciNo "ogrenci" tablosunda bulunamadı, satır tamamen atlandı.', $bulunamadiSayisi));
         }
         foreach ($alanUyarilari as $alan => $sayi) {
-            if ($sayi > 0) {
-                $io->warning(sprintf('%d satırda "%s" değeri tanınamadı, o alan atlandı.', $sayi, $alan));
+            if (0 === $sayi) {
+                continue;
             }
+
+            // Bu sayaç bir HATA değil, bilgilendirme: form "birden fazla işaretleyebilirsiniz"
+            // diyor ama model tek bir temsilci saat tutuyor (bkz. self::parsePreferredStudyTime()).
+            if ('preferredStudyTimeCoklu' === $alan) {
+                $io->warning(sprintf(
+                    '%d satırda birden fazla saat dilimi işaretlenmiş; İLK tanınan dilim '
+                    .'kullanıldı (model tek bir temsilci saat tutuyor).',
+                    $sayi,
+                ));
+
+                continue;
+            }
+
+            $io->warning(sprintf('%d satırda "%s" değeri tanınamadı, o alan atlandı.', $sayi, $alan));
         }
 
         $io->success(sprintf('%d satır işlendi, ilgili öğrenci profillerine yazıldı.', $islenen));
@@ -142,6 +159,7 @@ class ImportYbsAnketiCommand extends Command
             'studentTerm' => 0,
             'weeklyHoursAvailable' => 0,
             'preferredStudyTime' => 0,
+            'preferredStudyTimeCoklu' => 0,
             'socialComparisonOptin' => 0,
             'enrollmentMotivation' => 0,
         ];
@@ -171,10 +189,13 @@ class ImportYbsAnketiCommand extends Command
                 ++$alanUyarilari['weeklyHoursAvailable'];
             }
 
-            $saat = PreferredStudyTime::tryFrom($this->toStr($row['preferredStudyTime']));
+            [$saat, $cokluDilim] = $this->parsePreferredStudyTime($row['preferredStudyTime']);
             if (null !== $saat) {
                 $profil->setPreferredStudyTime($saat);
                 $profil->setPreferredMessageTime($saat->temsilciSaat());
+                if ($cokluDilim) {
+                    ++$alanUyarilari['preferredStudyTimeCoklu'];
+                }
             } elseif ('' !== $this->toStr($row['preferredStudyTime'])) {
                 ++$alanUyarilari['preferredStudyTime'];
             }
@@ -209,6 +230,20 @@ class ImportYbsAnketiCommand extends Command
      * "2. dönem" / "3. dönem" / "2" / "3" gibi metinlerden baştaki tam sayıyı ayıklar.
      * Hiç sayı yoksa `null` döner.
      */
+    /**
+     * Soru 4'ün yanıtından **yarıyıl** numarasını çıkarır (2026-12-08, kullanıcı kararı:
+     * `student_term` yarıyıl olarak kabul edilir). `v12` formu 1.-8. yarıyıl sunuyor
+     * (eski form "2. dönem / 3. dönem" diyordu); metindeki ilk sayı alınır, yani
+     * "3. yarıyıl" → 3, "8. yarıyıl ve üzeri" → 8.
+     *
+     * ARALIK DOĞRULAMASI (1-8): dışında kalan değer kabul EDİLMEZ, `null` döner ve çağıran
+     * taraf uyarı sayacını artırır. Önceden her sayı kabul ediliyordu — "2020" yazan bir
+     * hücre sessizce `student_term = 2020` oluyordu.
+     *
+     * DİKKAT, ANLAM KAYDI: yarıyıl ≠ sınıf. Tez dokümanlarındaki "birincil örneklem 3. sınıf"
+     * ifadesi yarıyıl diliyle **5./6. yarıyıl** demektir; `student_term = 3` diye filtrelemek
+     * 2. sınıfı seçer.
+     */
     private function parseStudentTerm(mixed $value): ?int
     {
         $str = $this->toStr($value);
@@ -216,6 +251,55 @@ class ImportYbsAnketiCommand extends Command
             return null;
         }
 
-        return preg_match('/\d+/', $str, $m) ? (int) $m[0] : null;
+        if (!preg_match('/\d+/', $str, $m)) {
+            return null;
+        }
+
+        $yariyil = (int) $m[0];
+
+        return ($yariyil >= 1 && $yariyil <= self::EN_YUKSEK_YARIYIL) ? $yariyil : null;
+    }
+
+    /**
+     * Soru 6'nın yanıtını çözer. İki şeyi birlikte ele alır:
+     *
+     * 1. **Aralıklı etiketler** — `v12` formu `Sabah (06:00–12:00)` gibi seçenekler sunuyor ve
+     *    bunlar enum değerleriyle eşleşmiyor; eşleme
+     *    {@see PreferredStudyTime::fromAnketEtiketi()}'nde (kırılmaz boşluk/en-dash dayanıklı).
+     * 2. **Çoklu seçim** — form "birden fazla seçenek işaretleyebilirsiniz" diyor, ama
+     *    `preferred_study_time` TEK bir değer ve {@see PreferredStudyTime::temsilciSaat()} TEK
+     *    bir saat dönüyor. Birden fazla dilim işaretlenmişse **ilk tanınan** dilim kullanılır
+     *    ve çağıran tarafa `true` bildirilir; komut bunu ayrı bir uyarı satırı olarak yazar,
+     *    yani seçim sessizce yutulmaz. Kalıcı çözüm formu tek seçime çevirmek ya da listeyi
+     *    ayrı bir kolonda saklamaktır (bkz. TODO).
+     *
+     * @return array{0: ?PreferredStudyTime, 1: bool} [dilim, birden fazla mı işaretlenmiş]
+     */
+    private function parsePreferredStudyTime(mixed $value): array
+    {
+        $ham = $this->toStr($value);
+        if ('' === $ham) {
+            return [null, false];
+        }
+
+        $tek = PreferredStudyTime::fromAnketEtiketi($ham);
+        if (null !== $tek) {
+            return [$tek, false];
+        }
+
+        /** @var list<PreferredStudyTime> $bulunanlar */
+        $bulunanlar = [];
+        foreach (preg_split('/[,;\/\n\r|]+/u', $ham) ?: [] as $parca) {
+            $dilim = PreferredStudyTime::fromAnketEtiketi($parca);
+            if (null !== $dilim && !in_array($dilim, $bulunanlar, true)) {
+                $bulunanlar[] = $dilim;
+            }
+        }
+
+        if ([] === $bulunanlar) {
+            return [null, false];
+        }
+
+        return [$bulunanlar[0], count($bulunanlar) > 1];
     }
 }

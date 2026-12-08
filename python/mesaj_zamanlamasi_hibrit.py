@@ -340,15 +340,36 @@ def gecmis_donemi_yaz(conn, tahmin_df, yil, donem):
 
 
 def kisi_bazli_son_onselleri_getir(conn, aktif_yil, aktif_donem):
-    """Her (ogrenci_no, FAZ) için, aktif dönem HARİÇ, en güncel (yil, donem)'de
-    Seçenek B kökenli (bireysel sinyal İÇEREN) satırı döner -- bir DataFrame
+    """Her (ogrenci_no, FAZ) için, AYNI DÖNEM NUMARASINA sahip geçmiş dönemler
+    arasından en güncel olanının Seçenek B kökenli satırını döner -- bir DataFrame
     (ogrenci_no, FAZ, n_gozlem, tahmini_saat, yontem).
 
-    "Kişi bazlı en son önsel" (gün modeliyle AYNI kullanıcı kararı): sırf BİR
-    ÖNCEKİ dönem değil, öğrencinin geçmişte bireysel sinyalinin kanıtlandığı EN
-    SON dönem kullanılır -- örn. bir dönem ara vermiş bir öğrenci için de en
-    son bilinen gerçek sinyal bulunur, aradaki boş dönem yüzünden popülasyona
-    düşülmez.
+    MEVSİM EŞLEŞMESİ (2026-12-09, kullanıcı kararı): güz döneminin önseli güz,
+    baharın önseli bahar olmalı. Çalışma saati mevsimsel bir büyüklük -- aralık
+    ayında "akşam" çalışan öğrenciyle haziranda "akşam" çalışan öğrenci aynı saati
+    kastetmiyor (gün ışığı, iş/ders yükü, tatil dönemleri). Bu yüzden önsel aramaya
+    `donem = aktif_donem` filtresi eklendi.
+
+    NİYE "İKİ DÖNEM ÖNCESİ" DEĞİL: bir dönem ara vermiş/kayıt dondurmuş öğrencide
+    sayarak gitmek yanlış mevsime düşer. `donem` alanını eşlemek ara verme
+    durumlarında da doğru kalır.
+
+    "Kişi bazlı en son" kuralı KORUNUYOR (gün modeliyle aynı desen): aynı mevsim
+    içinde sırf bir yıl öncesi değil, bireysel sinyalin kanıtlandığı EN SON yıl
+    kullanılır -- aradaki boş yıl popülasyona düşürmez.
+
+    YAŞ SINIRI YOK (kullanıcı kararı, bilinen bedel): önsel kaç yıl eski olursa
+    olsun kabul edilir. `Q` yalnızca önselin bugünkü veriyi ne kadar bastırabileceğine
+    tavan koyar; yaşına koymaz. Dönem başında `n_faz = 0` iken `agirlik_mevcut = 0`
+    olduğundan tahmin birebir önselin kendisi olur -- yani yıllar öncesinin saati
+    tam ağırlıkla uygulanabilir.
+
+    ÖN KOŞUL -- `donem` KODLAMASI TUTARLI OLMALI: filtre `donem` alanının güz/bahar
+    anlamı taşıdığını varsayar. 2026-12-09 itibarıyla canlı veride bu tutarlı DEĞİL
+    (`(2024, 2)` → 2025 baharı, `(2027, 1)` → 2027 baharı; ikisi de bahar ama farklı
+    dönem numarası). Bu yüzden aşağıda, aktif dönem için önsel bulunamadığı halde
+    BAŞKA dönem numaralarında geçmiş satır varsa yüksek sesle uyarılıyor -- aksi halde
+    mekanizma sessizce devre dışı kalırdı.
 
     Ham pymysql cursor'la (SQLAlchemy engine yerine) yazıldı -- `%s` (pymysql
     paramstyle'i) ile SQLAlchemy'nin `text()` bind stiline karışma riskini
@@ -361,15 +382,35 @@ def kisi_bazli_son_onselleri_getir(conn, aktif_yil, aktif_donem):
         INNER JOIN (
             SELECT ogrenci_no, faz, MAX(yil * 100 + donem) AS son_donem_kodu
             FROM {GECMIS_TABLOSU}
-            WHERE yontem LIKE 'secenek_b%%' AND (yil * 100 + donem) < %s
+            WHERE yontem LIKE 'secenek_b%%'
+              AND donem = %s
+              AND (yil * 100 + donem) < %s
             GROUP BY ogrenci_no, faz
         ) son ON son.ogrenci_no = g.ogrenci_no AND son.faz = g.faz
              AND (g.yil * 100 + g.donem) = son.son_donem_kodu
         WHERE g.yontem LIKE 'secenek_b%%'
     """
     with conn.cursor() as cursor:
-        cursor.execute(sorgu, (aktif_kodu,))
+        cursor.execute(sorgu, (aktif_donem, aktif_kodu))
         satirlar = cursor.fetchall()
+
+        # Mevsim filtresi, `donem` kodlaması tutarsızsa mekanizmayı sessizce kapatır.
+        # Bu yüzden "aktif dönem için önsel yok AMA başka dönem numaralarında var"
+        # durumu açıkça bildiriliyor -- veri kodlaması düzeltilmeden önsel kullanılamaz.
+        if not satirlar:
+            cursor.execute(f"""
+                SELECT DISTINCT donem FROM {GECMIS_TABLOSU}
+                WHERE yontem LIKE 'secenek_b%%' AND (yil * 100 + donem) < %s
+            """, (aktif_kodu,))
+            # pymysql DictCursor kullanılıyor (bkz. db.py) -- satırlar tuple DEĞİL dict.
+            diger_donemler = sorted({int(r['donem']) for r in cursor.fetchall()})
+            if diger_donemler and aktif_donem not in diger_donemler:
+                print(
+                    f"   ! UYARI: aktif dönem numarası {aktif_donem} için hiç önsel yok, "
+                    f"ama geçmişte şu dönem numaralarında bireysel satır var: {diger_donemler}. "
+                    f"Mevsim eşleşmesi (donem = {aktif_donem}) yüzünden harman DEVRE DIŞI. "
+                    f"Dönem kodlaması tutarsız olabilir -- bkz. TODO (dönem kodlama konvansiyonu)."
+                )
 
     return pd.DataFrame(satirlar, columns=['ogrenci_no', 'FAZ', 'n_gozlem', 'tahmini_saat', 'yontem'])
 

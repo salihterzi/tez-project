@@ -335,6 +335,17 @@ final class SenaryoTablosuTest extends WebTestCase
                 'kaynak' => 'zamanSaatKapanis()',
             ],
             [
+                // 2026-12-08: "Gece" ankete eklendi. `fromButonMetni()` = `tryFrom()` olduğu
+                // için akışta BUTON olarak sunulmasa da YAZILDIĞINDA kabul edilir ve
+                // preferred_message_time 23:00 olur. Önceden tanınmıyordu (seçenek hatırlatması).
+                'no' => '21b', 'grup' => 'M1 · Zaman',
+                'durum' => 'ZAMAN_GUN_SAATI_BEKLENIYOR — buton değil, YAZILMIŞ "Gece"',
+                'girdi' => 'Gece',
+                'hazirla' => fn () => $this->adim('ZAMAN_GUN_SAATI_BEKLENIYOR'),
+                'beklenen' => EngagementFlowMessages::zamanSaatKapanis($p),
+                'kaynak' => 'zamanSaatKapanis() — tercih 23:00 olarak kaydedilir',
+            ],
+            [
                 'no' => 22, 'grup' => 'M1 · Zaman',
                 'durum' => 'ZAMAN_TAKIBI_BEKLENIYOR',
                 'girdi' => 'Tempo aynı kalsın', 'tip' => 'button',

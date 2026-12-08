@@ -37,6 +37,17 @@ class StudentProfile
 
     // --- form verileri (nadiren değişir) ---
 
+    /**
+     * Öğrencinin kaçıncı **YARIYIL**'da olduğu (1-8), YBS formu Soru 4'ten
+     * ({@see \App\Command\ImportYbsAnketiCommand::parseStudentTerm()}). 2026-12-08, kullanıcı
+     * kararı: `v12` formu "Kaçıncı yarıyıldasınız?" diye soruyor ve 1.-8. yarıyıl sunuyor;
+     * kod bu değeri yarıyıl olarak kabul eder. (Eski form "2. dönem / 3. dönem" diyordu.)
+     *
+     * YARIYIL ≠ SINIF: tez dokümanlarındaki "birincil örneklem 3. sınıf" ifadesi bu alanın
+     * diliyle **5./6. yarıyıl** demektir. `student_term = 3` diye filtrelemek 2. sınıfı seçer —
+     * bu alan şu an kodda hiçbir kararda OKUNMUYOR (yalnızca anketten yazılıyor), yani tuzak
+     * henüz bir sorguya dönüşmedi; örneklem filtresi yazılırken buraya bakılmalı.
+     */
     #[ORM\Column(name: 'student_term', type: 'smallint', nullable: true)]
     private ?int $studentTerm = null;
 
@@ -51,7 +62,9 @@ class StudentProfile
         // `doctrine:schema:update --force` çalıştıran biri kolonu 'Gece'ye çevirip 'Öğle'
         // kayıtlarını SİLECEKTİ. enrollment_motivation ile aynı sınıf hata: elle yazılmış enum
         // dizgisi kaynağından sapmış.
-        columnDefinition: "ENUM('Sabah','Öğle','Akşam','Değişken') DEFAULT NULL",
+        // 2026-12-08: 'Gece' eklendi (yalnızca anket seçeneği, bkz. PreferredStudyTime::Gece).
+        // Sıra enum'daki sırayla AYNI tutuluyor; 'Gece' sona eklendi.
+        columnDefinition: "ENUM('Sabah','Öğle','Akşam','Değişken','Gece') DEFAULT NULL",
     )]
     private ?PreferredStudyTime $preferredStudyTime = null;
 
