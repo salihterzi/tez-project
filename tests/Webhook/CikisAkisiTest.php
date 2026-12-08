@@ -281,22 +281,30 @@ final class CikisAkisiTest extends WebTestCase
         yield 'yakın ama farklı' => ['mesaj gönderimini durdur'];
     }
 
-    // --- geçiş dalı (tanitim_t0_v3 onaylanınca SİLİNECEK) -------------------------------
+    // --- eski ifade artık TANINMIYOR (geçiş dalı 2026-12-08'de silindi) ----------------
 
     /**
-     * GEÇİCİ: T0'ın mevcut buton metni (`tanitim_t0_v2`) hâlâ "Mesaj göndermeyin" olduğu için
-     * kabul edilmeye devam ediyor. `_v3` onaylandığında bu test de silinecek (bkz. TODO #0).
+     * `tanitim_t0_v3` ile T0'ın çıkış butonu kaldırıldı ve geçiş dalı silindi; eski ifade
+     * ("mesaj göndermeyin") artık boştayken çıkış talebi SAYILMAZ.
+     *
+     * Bu testin işi silinen davranışın geri gelmesini engellemek: eski ifadenin yeniden
+     * tanınması, akış İÇİNDEKİ iki butonun ({@see \App\Enum\WhatsAppTemplate::ZamanDonusSorusu},
+     * `Hatirlatma72Saat`) AYNI metnini taşıdığı için onların sıradan susturmasını mutlak
+     * sessizliğe çevirme riskini geri getirirdi — muhafazalı dalın varlık sebebi tam buydu.
+     *
+     * Bedeli kayıtlı ve kabul edilmiş: eski ifadeyi ezberinden yazan öğrenci çıkış talebi
+     * üretmez, tanıtım/akış-kapandı karşılığını alır (bkz. KARARLAR.md 2026-12-08).
      */
-    public function testGecisIfadesiHalaOnayIstiyor(): void
+    public function testEskiIfadeArtikCikisTalebiSayilmaz(): void
     {
         $this->tanitimBaglamiAc();
 
-        $this->mesajGonder('Mesaj göndermeyin', 'button');
+        $this->mesajGonder('Mesaj göndermeyin');
 
         $profil = $this->profil();
-        self::assertTrue($profil->cikisOnayiBekleniyorMu());
-        self::assertFalse($profil->mesajCikisiIstendiMi(), 'tek adımda uygulanmamalı');
-        self::assertSame(MesajCikisiKaynagi::Tanitim, $profil->getMesajCikisiKaynagi());
+        self::assertFalse($profil->cikisOnayiBekleniyorMu(), 'eski ifade onay istememeli');
+        self::assertFalse($profil->mesajCikisiIstendiMi(), 'çıkış hiç uygulanmamalı');
+        self::assertNull($profil->getMesajCikisiKaynagi(), 'kaynak yazılmamalı');
     }
 
     // --- yardımcılar --------------------------------------------------------------------

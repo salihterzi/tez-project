@@ -112,7 +112,7 @@ final class SenaryoTablosuTest extends WebTestCase
 
             $this->mesajGonder($s['girdi'], $s['tip'] ?? 'text');
 
-            $etiket = sprintf('#%d (%s / %s)', $s['no'], $s['grup'], $s['girdi']);
+            $etiket = sprintf('#%s (%s / %s)', $s['no'], $s['grup'], $s['girdi']);
 
             if (null === $s['beklenen']) {
                 self::assertSame(0, $this->casus->sayi(), $etiket.': hiçbir mesaj gitmemeli');
@@ -140,7 +140,7 @@ final class SenaryoTablosuTest extends WebTestCase
     }
 
     /**
-     * @return list<array{no: int, grup: string, durum: string, girdi: string, tip?: string, hazirla: callable, beklenen: ?string, kaynak: string}>
+     * @return list<array{no: int|string, grup: string, durum: string, girdi: string, tip?: string, hazirla: callable, beklenen: ?string, kaynak: string}>
      */
     private function senaryolar(Persona $p): array
     {
@@ -191,11 +191,21 @@ final class SenaryoTablosuTest extends WebTestCase
             ],
             [
                 'no' => 6, 'grup' => 'T0',
-                'durum' => 'T0 bağlamı açık (T0\'ın mevcut `_v2` butonu)',
-                'girdi' => 'Mesaj göndermeyin', 'tip' => 'button',
+                'durum' => 'T0 bağlamı açık — `_v3` gövdesinin istediği ifade',
+                'girdi' => 'mesaj göndermeyi durdur',
                 'hazirla' => fn () => $this->tanitimBaglamiAc(),
                 'beklenen' => EngagementFlowMessages::cikisOnayiSorusu($p, false),
-                'kaynak' => 'cikisOnayiSorusu(geriDonus: HAYIR)',
+                'kaynak' => 'cikisOnayiSorusu(geriDonus: HAYIR) — kaynak tanitim',
+            ],
+            [
+                // 2026-12-08: `_v3` ile T0'ın çıkış butonu kaldırıldı ve geçiş dalı silindi.
+                // Eski ifade artık çıkış talebi DEĞİL — kabul edilmiş bedel, bkz. KARARLAR.md.
+                'no' => '6b', 'grup' => 'T0',
+                'durum' => 'T0 bağlamı açık, öğrenci ESKİ ifadeyi yazıyor',
+                'girdi' => 'Mesaj göndermeyin',
+                'hazirla' => fn () => $this->tanitimBaglamiAc(),
+                'beklenen' => EngagementFlowMessages::tanitimYanitiAlindi($p),
+                'kaynak' => 'tanitimYanitiAlindi() — eski ifade artık tanınmıyor',
             ],
             [
                 'no' => 7, 'grup' => 'T0',

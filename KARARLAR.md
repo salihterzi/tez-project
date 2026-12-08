@@ -57,6 +57,48 @@ verdik" sorusunu tek dosyadan cevaplamak için.
   bir sürüm yükseltmesi JSON'a eklenmeden koda yazılırsa test düşer.
   *Gerçek gönderim YOK:* `CasusWhatsAppClient` devrede, `WhatsAppClient` hiç çağrılmıyor.
 
+- **WABA DEĞİŞTİ: yeni test numarası + yeni WhatsApp Business Account** (`1711564713880136`).
+  *Sebep:* eski telefon numarası ve jeton kaybedildi, Meta yeni bir test numarası verdi
+  (`+1 555-174-6983`, "Test Number"). **App DEĞİŞMEDİ** — `1089961696864700` ("new") baştan beri
+  bu projenin app'i; `appsecret_proof` denemesiyle doğrulandı (`.env.local`'daki
+  `META_APP_SECRET` jetonun app'iyle eşleşiyor, yani sır da güncel). Değişen, test numarası ve
+  onunla gelen test WABA'sı. Eski WABA (`1035700795897614`) artık erişilemiyor (hata 100/33) —
+  büyük olasılıkla eski test numarasıyla birlikte kaldırıldı; hata kodu "yok" ile "yetki yok"u
+  ayırt etmediği için kesin söylenemez. Sonuç aynı: oradaki 93 onaylı şablon kullanılamaz.
+  *Karar:* yeni WABA ile devam. Teşhisin dayanağı: şablonlar WABA'ya ait ve bir telefon
+  numarası yalnızca KENDİ WABA'sındaki şablonları gönderebilir — gönderim yeni numaradan
+  yapılacağına göre şablonlar da orada olmak zorunda.
+  *Maliyet:* `templates.json`'daki 93 tanım yeniden oluşturulup Meta onayından geçmeli.
+  **Kodda değişiklik gerekmedi** — şablon adları birebir aynı (JSON'un kodun ihtiyacını tam
+  karşıladığı doğrulandı: 31 proaktif nokta × 3 persona = 93, eksik yok).
+  *Yükleme listesi:* `var/sablon-yukleme-20261208.json` — `tanitim_t0_v1_*` ve `_v2_*`
+  BİLEREK dışarıda bırakıldı (aşağıdaki karar).
+  *UYGULANDI (aynı gün):* 93 şablon tek koşumda oluşturuldu, **0 hata**, hepsi `PENDING`.
+  Meta'da 98/250 (93 + Meta'nın 5 örnek şablonu). Kodun ihtiyaç duyduğu 93 proaktif şablonun
+  tamamının Meta'da var olduğu doğrulandı. `_v1`/`_v2` yüklenmedi.
+  *İki yeni bağımlılık doğdu:* (1) yeni WABA, Meta'nın kendi `WA DevX Webhook Events 1P App`'ine
+  abone — bizim app WABA seviyesinde abone edilmedikçe gelen hiçbir mesaj webhook'a ULAŞMAZ,
+  yani tepkisel akışın tamamı sessiz kalır. App SEVİYESİNDEKİ abonelik sağlam ve aktif
+  (`messages` dahil 10 alan), yani tek eksik `POST /{WABA}/subscribed_apps`. (2) test numarası
+  yalnızca 5 doğrulanmış alıcıya mesaj gönderebilir — 14 haftalık pilot bu numarayla yürümez.
+  *Ayrıca kayda değer:* app'in callback URL'i hâlâ ngrok dev tüneli
+  (`unreined-amorally-idella.ngrok-free.dev`), prod alanı (`kym.anadolu.edu.tr`) değil — tünel
+  kapalıysa gelen mesaj hiçbir yere düşmez.
+
+- **T0 `_v2` → `_v3`: çıkış BUTONU kaldırıldı, öğrenciden ifadeyi YAZMASI isteniyor.**
+  *Gerekçe:* tanıtım bağlamındaki çıkış GERİ DÖNÜŞSÜZ ({@see MesajCikisiKaynagi::Tanitim}) ve
+  tek dokunuşluk bir buton bunun için fazla kolaydı; ifadeyi yazmak kasıt gerektiriyor. Karar
+  2026-11-26'da alınmıştı, uygulanması Meta onayına bağlıydı.
+  *Geçiş maliyeti SIFIRA indi:* WABA değiştiği için yeni hesapta `_v2` hiç oluşturulmadı,
+  doğrudan `_v3` yüklendi — "onay beklerken iki sürümü birlikte taşıma" derdi ortadan kalktı.
+  *Silinenler (TODO #0 adım 4-5 tamamlandı):* `GECIS_CIKIS_IFADESI`, `isGecisCikisMessage()`
+  ve "GEÇİCİ" etiketli iki dal. Çıkış artık TEK koşulsuz dal.
+  *KABUL EDİLEN BEDEL:* eski ifadeyi ("mesaj göndermeyin") ezberinden yazan öğrenci artık
+  çıkış talebi üretmez; tanıtım/akış-kapandı karşılığını alır. Geçiş dalını bırakmak
+  seçenek değildi — o metin akış İÇİNDEKİ iki butonun (`ZamanDonusSorusu`, `Hatirlatma72Saat`)
+  metniyle aynı ve onların sonucu sıradan susturma; dal, onların tıklamasını mutlak sessizliğe
+  çevirme riskini taşıyordu. Regresyon testi: `CikisAkisiTest::testEskiIfadeArtikCikisTalebiSayilmaz`.
+
 ## 2026-11-26
 
 - **Çıkış akışı için KALICI test koşumu kuruldu** (`tests/Webhook/CikisAkisiTest.php`, 19 test

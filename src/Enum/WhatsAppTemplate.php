@@ -35,7 +35,15 @@ enum WhatsAppTemplate: string
     // haftalık tetikleyici tavanına dahil olmadığı için haftada 7 mesaja kadar çıkabiliyordu;
     // ilk mesajda verilen söz tutulmuyordu. `_v1` şablonları Meta'da SİLİNMEDİ (sil + yeniden
     // oluştur = 4 hafta kilit), atıl bırakıldı.
-    case TanitimT0 = 'tanitim_t0_v2';
+    // `_v2` → `_v3` (2026-12-08, kullanıcı kararı): çıkış BUTONU kaldırıldı, öğrenciden
+    // ifadeyi YAZMASI isteniyor ("mesaj göndermeyi durdur") ve gövde onay adımını da haber
+    // veriyor. Gerekçe: tek dokunuşla erişilen, tanıtım bağlamında GERİ DÖNÜŞSÜZ bir sonuç
+    // (bkz. {@see \App\Enum\MesajCikisiKaynagi::Tanitim}) için buton fazla kolaydı; ifadeyi
+    // yazmak kasıt gerektiriyor. Geçiş maliyeti sıfıra indi çünkü aynı gün WABA değişti
+    // (eski numara+jeton kaybedildi, Meta yeni test numarası verdi): yeni WABA'da `_v2` hiç
+    // oluşturulmadı, doğrudan `_v3` yüklendi. `_v1`/`_v2` artık yalnızca `templates.json`'da
+    // tarihsel kayıt olarak duruyor.
+    case TanitimT0 = 'tanitim_t0_v3';
 
     // --- Bölüm 1: T1 (yalnızca Normal faz) ---
     // `_v2` soneki (2026-10-08): bu PROAKTİF şablonların eski isimleri, 254 şablonun kazara
@@ -232,7 +240,10 @@ enum WhatsAppTemplate: string
 
             self::Hatirlatma72Saat => ['Evet', '1 hafta sonra', 'Mesaj göndermeyin'],
 
-            self::TanitimT0 => ['Tamam', 'Mesaj göndermeyin'],
+            // 2026-12-08: `_v3` ile çıkış butonu kaldırıldı — tek buton kaldı. Çıkış artık
+            // yalnızca ifadeyi yazarak ({@see \App\Controller\WhatsAppWebhookController}'daki
+            // koşulsuz dal) isteniyor.
+            self::TanitimT0 => ['Tamam'],
         };
     }
 

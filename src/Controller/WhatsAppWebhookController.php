@@ -415,29 +415,6 @@ class WhatsAppWebhookController extends AbstractController
             return;
         }
 
-        // GEÇİCİ — T0'ın mevcut buton metni ({@see self::GECIS_CIKIS_IFADESI}). `_v3`
-        // onaylandığında bu dal tamamen silinecek.
-        //
-        // Yukarıdakinin aksine `pending_flow_step === null` MUHAFAZASI ZORUNLU ve kozmetik
-        // değil: bu ifade akış İÇİNDEKİ iki butonun ("Mesaj göndermeyin") metniyle aynı ve o
-        // butonların sonucu FARKLI (sıradan susturma, mutlak sessizlik değil). Muhafaza olmasa
-        // bu dal onların tıklamalarını kaçırıp öğrenciye yanlış muameleyi uygulardı.
-        //
-        // T0 bu muhafazaya takılmıyor çünkü T0 bilerek `pending_flow_step` YAZMIYOR — yazsaydı
-        // butona hiç basmayan öğrenciler `EvaluateDailyTriggersCommand`'in gece kararından
-        // dönem boyunca dışlanırdı (bkz. StudentProfile::$tanitimYanitiBekleniyorAt).
-        if (null === $profil->getPendingFlowStep() && $this->isGecisCikisMessage($text)) {
-            $this->cikisOnayiIste(
-                $profil,
-                $ogrenci,
-                $from,
-                $simdi,
-                $tanitimBaglami ? MesajCikisiKaynagi::Tanitim : MesajCikisiKaynagi::Serbest,
-            );
-
-            return;
-        }
-
         // 2026-10-19 (kullanıcı kararı): haftalık gün sayısını ("Günlük kontrol" kanalının
         // hatırlatma sıklığı, bkz. ScheduledMessageKind::GunlukKontrol) öğrenci istediği an
         // SERBESTÇE güncelleyebilsin -- özel bir anahtar kelime/komut DEĞİL, bu mesajların
@@ -543,35 +520,6 @@ class WhatsAppWebhookController extends AbstractController
         $sonuc = $this->kararAgaciRouter->yanitiIsle($profil, $text, $persona, $simdi);
 
         if (null === $sonuc) {
-            // GEÇİCİ — AKIŞ İÇİNDE ESKİ İFADEYLE ÇIKIŞ TALEBİ (2026-11-26). `_v3`
-            // onaylandığında bu blok tamamen silinecek: yeni ifade
-            // ({@see self::CIKIS_IFADESI}) zaten en başta KOŞULSUZ yakalanıyor, yani akış
-            // içinde ayrı bir yan yola ihtiyaç kalmıyor. Bu blok yalnızca eski buton metnini
-            // ELLE yazan öğrenci için var.
-            //
-            // Eski gerekçe (geçiş dalı için geçerli): yukarıdaki geçiş dalı
-            // `pending_flow_step === null` ile korunduğu için akış açıkken çalışmıyor. Bu, tek
-            // başına bırakıldığında ciddi bir kusurdu: her T1-T4/M1 gönderimi bir bekleyen adım
-            // yazıyor ({@see \App\Command\DispatchScheduledMessagesCommand}, T2 için
-            // `TETIKLEYICI_SECENEK_YANITI_BEKLENIYOR`) ve öğrenci yanıtlamadıkça o adım
-            // kalıyor. Yani dönem içinde "mesaj göndermeyin" yazan öğrenci büyük olasılıkla
-            // akışın İÇİNDE oluyor ve talebi hiç tanınmıyordu — karşılığında "seçeneklerden
-            // birini seçin" alıyordu. Öğrenci ayrılmak istediğini söylerken ona menü sunmak.
-            //
-            // ÇAKIŞMA YOK, çünkü sıra doğru: akışın KENDİ eşleştiricisi ZATEN çalıştı
-            // (`$sonuc` yukarıda hesaplandı). `ZamanDonusSorusu`/`Hatirlatma72Saat`'te
-            // "Mesaj göndermeyin" geçerli bir buton yanıtı olduğu için orada `$sonuc` dolu
-            // döner ve buraya HİÇ düşmez — o dalların sıradan susturma davranışı korunur.
-            // Buraya yalnızca akışın TANIMADIĞI metin geliyor.
-            //
-            // Kaynak zorunlu olarak `serbest`: `pending_flow_step` dolu olduğu için bu bir T0
-            // bağlamı olamaz (T0 bekleyen adım yazmıyor), yani öğrenci "Merhaba" ile dönebilir.
-            if ($this->isGecisCikisMessage($text)) {
-                $this->cikisOnayiIste($profil, $ogrenci, $from, $simdi, MesajCikisiKaynagi::Serbest);
-
-                return;
-            }
-
             // 2026-10-28 (kullanıcı kararı): tanınmayan metne OTURUMDA BİR KEZ "seçeneklerden
             // birini seçin" hatırlatması gider; öğrenci devam ederse sessiz kalınır. Akış
             // KAPANMAZ — öğrenci bu uyarıdan sonra da butona basıp devam edebilir.
@@ -658,26 +606,6 @@ class WhatsAppWebhookController extends AbstractController
     private const string CIKIS_IFADESI = 'mesaj göndermeyi durdur';
 
     /**
-     * GEÇİCİ (2026-11-26) — tanıtım (T0) şablonunun ŞU ANDAKİ buton metni.
-     *
-     * `tanitim_t0_v2` Meta'da bu metinle onaylı ve şablon gövdesi Meta'da saklandığı için
-     * butonu değiştirmek sürüm yükseltmek demek (`_v3` + yeniden onay). Kullanıcı kararı:
-     * kod şimdi sadeleşsin, şablon sonra yükseltilsin — böylece onay beklenirken T0 gönderimi
-     * hiç kesilmiyor.
-     *
-     * Bu ifade akış içi butonlarla ÇAKIŞTIĞI için {@see self::CIKIS_IFADESI}'nin aksine
-     * koşulsuz denetlenemez; `pending_flow_step === null` muhafazası ona özgüdür.
-     *
-     * `_v3` ONAYLANDIĞINDA SİLİNECEKLER (tek tek, hepsi bu sabite bağlı):
-     *   1. bu sabit
-     *   2. {@see self::isGecisCikisMessage()}
-     *   3. `handleKararAgaciYaniti()`'teki "GEÇİCİ" etiketli, muhafazalı çıkış dalı
-     *   4. router `null` döndüğünde devreye giren "GEÇİCİ" etiketli yan yol
-     * Geriye koşulsuz tek bir çıkış dalı kalır.
-     */
-    private const string GECIS_CIKIS_IFADESI = 'mesaj göndermeyin';
-
-    /**
      * Öğrenci başına, bir günde o öğrenciyle karşılıklı gönderilecek/alınacak en fazla TOPLAM
      * mesaj sayısı (gelen+giden, proaktif+reaktif — bkz. {@see \App\Entity\StudentProfile::$dailyMessageCount}'un
      * docblock'u; 2026-10-18, kullanıcı kararı, aynı gün genişletildi).
@@ -725,15 +653,15 @@ class WhatsAppWebhookController extends AbstractController
      * Gelen metin, {@see self::normalizeEslesmeMetni()}'den sonra {@see self::CIKIS_IFADESI}'ne
      * eşitse true (2026-11-26). Türkçe "İ" tuzağı o yardımcıda açıklanıyor.
      *
-     * ÇİFT YÖNLÜ İŞ GÖRÜR: hem tanıtım (T0) mesajının "Mesaj göndermeyin" butonu — Meta buton
-     * başlığını olduğu gibi gönderiyor, normalleştirince bu dizgiye düşüyor — hem öğrencinin
-     * kendiliğinden yazdığı metin. Enum'lardaki `fromButonMetni()` metotlarının aksine (onlar
-     * birebir, harfe duyarlı eşleşir) kasıtlı olarak esnek; testle doğrulanan kabul edilen
-     * biçimler: "mesaj göndermeyin", "Mesaj göndermeyin", "Mesaj göndermeyin.",
-     * "  mesaj göndermeyin!  ", "MESAJ GÖNDERMEYİN".
+     * YALNIZCA ÖĞRENCİNİN YAZDIĞI METİN: 2026-12-08'den beri hiçbir butonun metni bu ifade
+     * değil (`tanitim_t0_v3` ile T0'ın çıkış butonu kaldırıldı, tek buton `Tamam`). Çakışma
+     * kavramı bu yüzden yok ve dal koşulsuz denetlenebiliyor. Enum'lardaki `fromButonMetni()`
+     * metotlarının aksine (onlar birebir, harfe duyarlı eşleşir) kasıtlı olarak esnek; testle
+     * doğrulanan kabul edilen biçimler: "mesaj göndermeyi durdur", "Mesaj Göndermeyi Durdur",
+     * "mesaj göndermeyi durdur.", "  mesaj göndermeyi durdur!  ", "MESAJ GÖNDERMEYİ DURDUR".
      *
-     * TAM eşleşme aranır, "içeriyor mu" DEĞİL: "mesaj göndermeyin lütfen" ve
-     * "merhaba mesaj göndermeyin" çıkış SAYILMAZ (testle doğrulandı). Eş anlamlılar
+     * TAM eşleşme aranır, "içeriyor mu" DEĞİL: "mesaj göndermeyi durdur lütfen" ve
+     * "göndermeyi durdur" çıkış SAYILMAZ (testle doğrulandı). Eş anlamlılar
      * ("mesaj istemiyorum", "beni listeden çıkar") BİLEREK kapsanmadı: yanlış pozitif riski
      * taşırlar ve karşılığı, geri alınması öğrencinin ikinci bir eylemine bağlı olan mutlak
      * sessizlik. Dar ve öngörülebilir tutuldu.
@@ -741,15 +669,6 @@ class WhatsAppWebhookController extends AbstractController
     private function isCikisMessage(string $text): bool
     {
         return self::CIKIS_IFADESI === $this->normalizeEslesmeMetni($text);
-    }
-
-    /**
-     * GEÇİCİ — {@see self::GECIS_CIKIS_IFADESI} (T0'ın mevcut buton metni) eşleşmesi.
-     * `_v3` onaylandığında bu metot da silinecek.
-     */
-    private function isGecisCikisMessage(string $text): bool
-    {
-        return self::GECIS_CIKIS_IFADESI === $this->normalizeEslesmeMetni($text);
     }
 
     /**
