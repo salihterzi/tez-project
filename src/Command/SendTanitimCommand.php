@@ -5,6 +5,7 @@ namespace App\Command;
 use App\Enum\WhatsAppTemplate;
 use App\Repository\OgrenciRepository;
 use App\Repository\StudentProfileRepository;
+use App\Service\OturumMesajLoglayici;
 use App\Service\PersonaResolver;
 use App\Service\WhatsAppTemplateSender;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -23,8 +24,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * uygulanır — komut bilinçli olarak durum tutmuyor. Mükerrer gönderimi engelleyen bir
  * veritabanı kısıtı yok; aynı öğrenci için ikinci kez çalıştırılırsa mesaj ikinci kez gider.
  *
- * Mesaj metinleri: templates.docx → BÖLÜM T0. Meta şablonları:
- * `tanitim_t0_v2_{gy,gb,yy,yb,iy,ib}`.
+ * Mesaj metinleri: templates.docx → BÖLÜM T0. Meta şablonları: `tanitim_t0_v3_{gy,yy,iy}`
+ * (2026-12-10'da `_v3` Meta'da onaylandı; `_v2`'nin çıkış BUTONU kaldırıldı, öğrenciden
+ * ifadeyi yazması isteniyor — bkz. {@see WhatsAppTemplate::TanitimT0}).
  *
  * Şablon İKİ parametre alır (2026-11-04, kullanıcı kararı): `{{1}}` = öğrencinin adı,
  * `{{2}}` = sıklık ifadesi, öğrencinin kendi anket beyanından üretiliyor
@@ -43,6 +45,7 @@ class SendTanitimCommand extends Command
         private readonly PersonaResolver $personaResolver,
         private readonly WhatsAppTemplateSender $templateSender,
         private readonly StudentProfileRepository $studentProfileRepository,
+        private readonly OturumMesajLoglayici $oturumMesajlari,
     ) {
         parent::__construct();
     }
@@ -142,21 +145,67 @@ class SendTanitimCommand extends Command
             return Command::FAILURE;
         }
 
+        // wamid ZORUNLU (2026-12-10): Meta'nın yanıtı hata içermese de `messages[0].id`
+        // gelmediyse gönderimin gerçekleştiğini iddia edemeyiz — dispatcher'daki aynı kural
+        // ({@see \App\Command\DispatchScheduledMessagesCommand}). Damga da kayıt da
+        // yazılmaz, komut başarısız döner.
+        $wamid = $sonuc['messages'][0]['id'] ?? null;
+        if (!\is_string($wamid) || '' === $wamid) {
+            $io->error('Beklenmeyen WhatsApp yanıtı (wamid yok) — gönderim doğrulanamadı, hiçbir şey kaydedilmedi.');
+            $io->writeln(json_encode($sonuc, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+            return Command::FAILURE;
+        }
+
+        $simdi = new \DateTimeImmutable();
+
         // TANITIM BAĞLAMI (2026-11-26, kullanıcı kararı): bundan sonra öğrenciden gelen İLK
         // mesaj T0'a yanıt sayılacak. İşaretçi YALNIZCA gönderim başarılı olduktan sonra
         // yazılır ("önce gönder sonra kaydet"): gönderim patladıysa öğrencinin eline mesaj
         // hiç ulaşmadı ve sonraki serbest metnini T0 yanıtı saymak yanlış olurdu — hele ki
         // sonucu GERİ DÖNÜŞSÜZ bir çıkış olabilecekken.
         //
+        // 2026-12-10 EKLEMESİ: API'nin kabul etmesi TESLİM anlamına GELMİYOR. Meta mesajı
+        // kabul edip sonra `failed` durumuyla düşürebiliyor (gerçek vaka: hata 131049,
+        // "healthy ecosystem engagement" — MARKETING kategorisine uygulanan kullanıcı başına
+        // tavan). O durumda damga {@see \App\Controller\WhatsAppWebhookController::handleStatusUpdate()}
+        // tarafından GERİ ALINIR; aksi halde öğrenci hiç görmediği bir mesajın "bağlamında"
+        // sayılır ve yazacağı ilk metin — çıkış ifadesi olursa GERİ DÖNÜŞSÜZ biçimde — T0
+        // yanıtı olarak işlenir.
+        //
         // KASITLI olarak `pending_flow_step` KULLANILMIYOR: o kolon dolu olan öğrenciyi
         // EvaluateDailyTriggersCommand'in gece kararından tamamen dışlıyor ve T0'ın
         // butonlarına hiç basmayan öğrencilerde dönem boyunca T1-T4/M1 gönderilmezdi
         // (bkz. StudentProfile::$tanitimYanitiBekleniyorAt).
-        $profil->setTanitimYanitiBekleniyorAt(new \DateTimeImmutable());
+        $profil->setTanitimYanitiBekleniyorAt($simdi);
         $this->studentProfileRepository->getEntityManager()->flush();
 
+        // TESLİM MUHASEBESİ (2026-12-10, kullanıcı kararı). T0 kuyruktan geçmediği için
+        // hiçbir tabloya yazılmıyordu; teslim bildirimi geldiğinde `teslimDurumuGuncelle()`
+        // eşleşecek satır bulamıyor ve bilgi yalnızca dev.log'da kalıyordu (gerçek vaka
+        // 2026-12-10: 131049 düşmesi veritabanına hiç düşmedi). Diğer tüm proaktif kanallar
+        // dispatcher üzerinden bu satırı zaten yazıyor.
+        //
+        // `oturumId` NULL: T0 bilerek oturum AÇMIYOR (bkz. StudentProfile::oturumuBaslat()
+        // çağrılmıyor). Metin olarak gövde DEĞİL şablon adı yazılıyor — gönderilen gövde
+        // Meta'da saklanıyor, yerel bir kopyayı "gönderilen metin" diye kaydetmek yanıltıcı
+        // olurdu (dispatcher'daki aynı desen).
+        $this->oturumMesajlari->gidenKaydet(
+            $ogrenciNo,
+            null,
+            sprintf('[şablon: %s]', $sablonAdi),
+            $wamid,
+            $simdi,
+        );
+
         $io->success(sprintf('Tanıtım mesajı gönderildi (%s → %s).', $sablonAdi, $telefon));
-        $io->writeln(json_encode($sonuc, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        $io->writeln(sprintf('wamid: %s', $wamid));
+        $io->warning(
+            'API KABUL ETTİ, TESLİM EDİLDİ DEMEK DEĞİL. Teslim durumu webhook\'tan gelir; '
+            ."kontrol:\n"
+            ."  SELECT wamid, teslim_edildi_at, basarisiz_at, hata_detay FROM oturum_mesaji WHERE wamid = '"
+            .$wamid."';"
+        );
 
         return Command::SUCCESS;
     }

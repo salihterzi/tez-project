@@ -1258,6 +1258,7 @@ class WhatsAppWebhookController extends AbstractController
                 'wamid' => $wamid,
                 'errors' => $hata,
             ]);
+            $this->tanitimDamgasiniGeriAl($wamid);
         }
 
         // Hangi wamid'in hangi tabloya ait olduğunu burada bilmiyoruz (karar ağacı ->
@@ -1270,6 +1271,52 @@ class WhatsAppWebhookController extends AbstractController
     /**
      * AI'dan bağımsız, sabit metinli bir WhatsApp mesajı gönderir (oturum-dışı durumlar için).
      */
+    /**
+     * Teslim edilemeyen (`failed`) bir mesaj TANITIM (T0) gönderimiyse,
+     * {@see \App\Entity\StudentProfile::$tanitimYanitiBekleniyorAt} damgasını GERİ ALIR
+     * (2026-12-10, kullanıcı kararı).
+     *
+     * NİYE GEREKLİ — gerçek vaka: 2026-12-10'da T0 gönderimi Meta tarafından KABUL EDİLDİ
+     * (wamid döndü, komut damgayı yazdı), 9 saniye sonra `failed` bildirimi geldi: hata
+     * **131049**, *"In order to maintain a healthy ecosystem engagement, the message failed
+     * to be delivered."* — MARKETING kategorisine uygulanan kullanıcı başına tavan. Sonuç:
+     * öğrenci mesajı HİÇ GÖRMEDİ ama "T0 bağlamında" işaretli kaldı. O haliyle yazacağı ilk
+     * metin, görmediği bir mesaja yanıt sayılır; çıkış ifadesi olursa kaynak `tanitim` olur
+     * ve çıkış **GERİ DÖNÜŞSÜZDÜR** ({@see \App\Enum\MesajCikisiKaynagi::Tanitim}). Yani
+     * hayalet bir mesaj yüzünden telafisi olmayan bir sonuç uygulanabilirdi.
+     *
+     * NASIL AYIRT EDİLİYOR: `oturum_mesaji`'de o wamid'in metni şablon adını taşıyor
+     * (`[şablon: tanitim_t0_v3_gy]` gibi, bkz. {@see \App\Command\SendTanitimCommand}) —
+     * {@see WhatsAppTemplate::TanitimT0}'ın değeri içinde geçiyorsa bu bir T0 gönderimidir.
+     * Persona soneki aranmaz, sürüm değişse de ({@see WhatsAppTemplate::TanitimT0} tek
+     * kaynak) karşılaştırma kendiliğinden güncel kalır.
+     *
+     * Diğer kanallara DOKUNMAZ: proaktif tetikleyici/günlük kontrol mesajlarının başarısızlığı
+     * `oturum_mesaji.basarisiz_at`'a zaten yazılıyor ve onların damgası yok; T0 dışındaki bir
+     * wamid için bu metot sessizce çıkar.
+     */
+    private function tanitimDamgasiniGeriAl(string $wamid): void
+    {
+        $satir = $this->oturumMesajlari->wamidIleBul($wamid);
+        if (null === $satir || !str_contains($satir['metin'], WhatsAppTemplate::TanitimT0->value)) {
+            return;
+        }
+
+        $profil = $this->studentProfileRepository->find($satir['ogrenciNo']);
+        if (null === $profil || !$profil->tanitimYanitiBekleniyorMu()) {
+            return;
+        }
+
+        $profil->setTanitimYanitiBekleniyorAt(null);
+        $this->studentProfileRepository->getEntityManager()->flush();
+
+        $this->logger->warning(
+            'Karar ağacı: T0 teslim EDİLEMEDİ — tanıtım bağlamı damgası geri alındı. '
+            .'Öğrenci mesajı görmediği için sonraki mesajı T0 yanıtı SAYILMAYACAK.',
+            ['ogrenciNo' => $satir['ogrenciNo'], 'wamid' => $wamid],
+        );
+    }
+
     private function sendStaticReply(string $to, string $message): void
     {
         try {

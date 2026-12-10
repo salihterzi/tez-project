@@ -10,6 +10,86 @@ verdik" sorusunu tek dosyadan cevaplamak için.
 
 ---
 
+## 2026-12-10
+
+- **BULGU: Meta, MARKETING şablonlarını kabul edip sonra düşürüyor (hata 131049).** İlk gerçek
+  T0 gönderimi API tarafından kabul edildi (wamid döndü), **9 saniye sonra** `failed` bildirimi
+  geldi: *"In order to maintain a healthy ecosystem engagement, the message failed to be
+  delivered."* İkinci deneme de aynı şekilde düştü (11:23:51 ve 11:32:24).
+  *Kapsam:* 131049 **yalnızca MARKETING** kategorisine uygulanan, alıcı başına bir tavan;
+  UTILITY ve AUTHENTICATION dışında. Projedeki 93 şablonun TAMAMI MARKETING
+  (2026-10-25 kararı), yani her proaktif kanal (T0, T1-T4, M1, günlük kontrol, 72 saat,
+  sınav günü) bu riske açık. Meta'nın onayladığı kategoriler incelendi: 98 şablonun 96'sı
+  MARKETING, UTILITY olan 2 tanesi Meta'nın kendi örnekleri — yani sınıflandırıcı bizim
+  içeriğe UTILITY der mi, HENÜZ BİLİNMİYOR.
+  *Tez açısından:* düşen mesajlar rastgele düşmüyor, Meta düşük etkileşimli alıcıları eliyor —
+  eksik veri **yanlı** olur. Değerlendirme tasarımı §4.1'in "teslim edilmemiş mesajlar
+  analizden çıkarılır" kuralı ancak teslim kaydı varsa uygulanabilir.
+  *Gözlenen kurtarıcı:* öğrenci iş numarasına bir mesaj yazdıktan (11:34:46 "Merhaba") sonra
+  gönderilen T0 denemesi için **başarısızlık bildirimi gelmedi** — yani etkileşim geçmişi
+  açılınca MARKETING şablonu geçmiş görünüyor. **T0 için bu çözüm değil:** T0 tanımı gereği
+  ilk temas, yani her katılımcı "soğuk" alıcı. UTILITY'ye geçiş kararı ERTELENDİ (kullanıcı
+  kararı); tek şablonla test edilecek.
+
+- **T0 gönderimi artık teslim muhasebesine giriyor + damga teslim durumuna bağlandı.**
+  *Bulunan delik:* `app:send-tanitim` hiçbir tabloya satır yazmıyordu, bu yüzden
+  `teslimDurumuGuncelle()` eşleşecek satır bulamadı ve 131049 düşmesi **yalnızca 2,4 GB'lık
+  dev.log'da** kaldı (`UPDATE … WHERE wamid = …` 0 satır etkiledi). Diğer tüm proaktif
+  kanallar dispatcher üzerinden bu satırı zaten yazıyordu; T0 tek istisnaydı.
+  *Yapılan:* (1) gönderim sonrası `oturum_mesaji`'ye satır (`oturumId` NULL — T0 bilerek oturum
+  açmıyor; metin olarak gövde değil ŞABLON ADI, gövde Meta'da saklandığı için), (2) `wamid`
+  artık ZORUNLU — gelmezse damga da kayıt da yazılmaz ve komut `FAILURE` döner,
+  (3) `failed` bildirimi gelince `tanitim_yaniti_bekleniyor_at` **geri alınıyor**
+  ({@see \App\Controller\WhatsAppWebhookController::tanitimDamgasiniGeriAl()}).
+  *Niye (3) kritik:* damga duruyorken mesaj ulaşmadıysa öğrenci "hiç görmediği bir mesajın
+  bağlamında" sayılıyordu; yazacağı ilk metin çıkış ifadesi olsa kaynak `tanitim` olacak ve
+  çıkış **GERİ DÖNÜŞSÜZ** uygulanacaktı. Hayalet bir mesaj yüzünden telafisi olmayan sonuç.
+  2026-12-10'da bu durum canlıydı (öğrenci 2572), damga elle temizlendi.
+  *Ayırt etme:* `oturum_mesaji.metin` şablon adını taşıdığı için `WhatsAppTemplate::TanitimT0`
+  değerini içerip içermediğine bakılıyor — persona soneki ve sürüm numarası aranmıyor, tek
+  kaynak enum. Testler: `tests/Webhook/TeslimDurumuTest.php` (4 test).
+
+- **`/isletim` haftalık kontrolüne iki yeni adım eklendi (7 ve 8).**
+  *7 — teslim edilemeyen mesajlar:* hata kodu bazında 7 günlük sayım + etkilenen öğrenciler.
+  Gerekçe: bugünkü düşme ancak log elle tarandığı için görüldü; 14 hafta boyunca sistematik bir
+  düşme dönem sonu analizine kadar fark edilmezdi.
+  *8 — şablon kategorisi ve durumu:* Meta onaylı bir şablonun kategorisini KENDİ BAŞINA
+  değiştirebiliyor ve app `message_template_category_update` alanına **abone değil** (abone
+  alanlar: `messages`, `message_template_status_update`, `message_template_quality_update` ve
+  hesap/numara alanları). Yani UTILITY'ye geçilse bile MARKETING'e geri çevrilme sessiz olur.
+  Haftalık tarama bunu bir haftalık kayıpla sınırlar; kalıcı çözüm o alana abone olmak.
+  *Müdahale eşikleri tablosuna iki satır:* 131049 tek vakada DUR (tekrar denemek çözmez),
+  kategori değişimi tek şablonda o noktanın gönderimini durdur.
+
+- **YAN ETKİ, dikkat: öğrenci 2572'nin `silence_until`'ı temizlendi.** "Merhaba" yazması
+  yeniden etkinleştirme dalını tetikledi ve o dal `silence_until`'ı `NULL`'a çekti — yani
+  `TODO.md` #14'teki toplu susturma mitigasyonu bu öğrenci için artık geçerli DEĞİL.
+  `ogrenci_erisim_ozeti`'ndeki son erişim 2025-05-27 (562 gün) olduğu için gece 02:30 işi
+  **T2'yi tetikler**, barrier boş + bekleyen akış yok olduğundan **M1 kuyruğa girer** ve
+  dispatcher ertesi sabah ~09:00'da (tercih edilen saat: Sabah) gerçek bir mesaj gönderir.
+  Bilinçli bırakılırsa ücretsiz bir deney: etkileşim geçmişi açılmış bir numarada MARKETING
+  şablonu geçiyor mu sorusunu cevaplar.
+
+- **Yeni WABA canlıya hazır: 98/98 şablon APPROVED + webhook aboneliği bağlandı.**
+  *Şablonlar:* 2026-12-08'de yüklenen 93 şablonun tamamı Meta'da onaylandı (toplam 98 = 93 +
+  Meta'nın 5 örnek şablonu). `tanitim_t0_v3_{gy,yy,iy}` dahil hiç red yok. Böylece `TODO.md`
+  #0 ve #15 kapandı: T0 artık `_v3` ile, tek butonla (`Tamam`) ve `mesaj göndermeyi durdur`
+  ifadesiyle gönderilebilir durumda.
+  *Webhook aboneliği:* `POST /{WABA}/subscribed_apps` → `{"success": true}`. Yeni WABA
+  kurulduğunda yalnızca Meta'nın kendi `WA DevX Webhook Events 1P App`'ine abone geliyordu;
+  bizim app (`1089961696864700`) elle abone edildi. İkisi birlikte abone kalıyor — Meta'nın
+  uygulaması panelin test aracı, zararsız.
+  *Niye kritikti:* abonelik olmadan gelen hiçbir mesaj webhook'a ULAŞMIYOR. Şablonlar
+  onaylandığı an T0 teknik olarak gönderilebilir hâle geldiği için risk büyümüştü: öğrencinin
+  `Tamam`'ı da `mesaj göndermeyi durdur` talebi de sessizce kaybolacak, T0'ın "onayını alıp
+  hemen keseriz" sözü tutulmayacaktı.
+  *Uçtan uca doğrulandı:* doğru `WHATSAPP_VERIFY_TOKEN` ile gönderilen challenge geri döndü,
+  yanlış jeton `Forbidden` aldı — Meta'nın doğrulama akışı çalışıyor.
+  *Kalan tek açık nokta (bkz. #17):* callback URL hâlâ ngrok dev tüneli. Tünel şu an ayakta
+  ve prod alanı da yanıt veriyor, yani geçiş panelde tek ayar; pilot öncesi yapılmalı.
+
+---
+
 ## 2026-12-08
 
 - **Anket formu `v12` ile kod arasındaki Soru 6 uçurumu kapatıldı: import tarafına eşleme

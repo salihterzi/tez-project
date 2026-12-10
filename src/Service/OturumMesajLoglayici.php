@@ -55,6 +55,28 @@ class OturumMesajLoglayici
     }
 
     /**
+     * Bir wamid'in hangi öğrenciye ait olduğunu ve kaydedilmiş metnini döner; satır yoksa `null`
+     * (2026-12-10). Teslim bildirimi geldiğinde "bu hangi mesajdı?" sorusunu cevaplamak için var —
+     * {@see \App\Controller\WhatsAppWebhookController} `failed` durumunda tanıtım (T0)
+     * damgasını geri almak için kullanıyor.
+     *
+     * @return array{ogrenciNo: int, metin: string}|null
+     */
+    public function wamidIleBul(string $wamid): ?array
+    {
+        $satir = $this->connection->fetchAssociative(
+            'SELECT ogrenci_no, metin FROM oturum_mesaji WHERE wamid = ? ORDER BY id LIMIT 1',
+            [$wamid],
+        );
+
+        if (false === $satir) {
+            return null;
+        }
+
+        return ['ogrenciNo' => (int) $satir['ogrenci_no'], 'metin' => (string) $satir['metin']];
+    }
+
+    /**
      * Meta'nın `statuses` bildirimindeki bir kaydı (delivered/read/failed) ilgili satıra işler.
      * wamid bu tabloda yoksa (ör. AI-sohbet dalının mesajıysa) sessizce hiçbir satır etkilenmez.
      *
