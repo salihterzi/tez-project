@@ -22,6 +22,11 @@ services:
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
 
+    # "Şimdi" tek bir servisten okunur (2026-12-10) — dönem simülasyonu zamanı dışarıdan
+    # verebilmeyi gerektiriyor. Üretimde gerçek saat; testlerde `SahteSaat` ile değiştirilir.
+    # Arayüz `psr/clock` (projede zaten kurulu); takma ad olmadan otomatik bağlama yapılamaz.
+    Psr\Clock\ClockInterface: '@App\Service\Saat'
+
     App\Service\WhatsAppClient:
         arguments:
             $accessToken: '%env(WHATSAPP_ACCESS_TOKEN)%'

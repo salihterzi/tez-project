@@ -10,7 +10,173 @@ verdik" sorusunu tek dosyadan cevaplamak için.
 
 ---
 
+## 2026-12-11
+
+### Simülasyon pencereleri üretimle hizalandı — T3'ün "sınanmadı" görünmesinin asıl sebebi
+
+`DonemSimulasyonuTest::erisimOzetiniGuncelle()` haftalık pencereleri `BETWEEN gun-6 AND gun`
+biçiminde kuruyordu; üretimdeki `python/ogrenci_erisim_ozeti.py` ise **yarı açık ve bugünü
+dışlayan** pencereler kullanıyor:
+
+```
+kumulatif    = islem_zamani <  bugun
+bu_hafta     = [bugun-7,  bugun)
+gecen_hafta  = [bugun-14, bugun-7)
+onceki_hafta = [bugun-21, bugun-14)
+```
+
+Benim tanımım bir gün kayıktı ve **bugünü içeriyordu** — yani 02:30'daki değerlendirmede
+henüz gerçekleşmemiş erişimleri sayıyordu. Geleceği sızdıran bir hata; `bu_hafta`'yı şişirdiği
+için de T3'ün (iki ardışık yarılanma) koşulunu bastırıyordu. Karar: **harness üretim tanımını
+birebir kopyalar**, kendi makul görünen tanımını kurmaz.
+
+### T3 arketip ölçütü: takvim haftası kovaları DEĞİL, kayan pencere + öncelik muafiyeti
+
+Pencereler düzeltildikten sonra bile T3 tetiklenmedi. Sebep seçim ölçütündeydi:
+`simulasyon_arketip_secimi.py` T3 desenini **takvim haftası kovalarıyla** arıyordu, oysa
+`DailyTriggerEvaluator` kayan pencerelere bakıyor. Ayrıca öncelik sırası **T1 > T2 > T3**
+olduğu için son 7 günde hiç erişim yoksa T2 öne geçer ve T3 hiç değerlendirilmez — seçim
+ölçütü bunu hiç hesaba katmıyordu.
+
+Ölçüm (2024/2 havuzu, 53.455 öğrenci):
+
+| Ölçüt | Öğrenci | Havuzun %'si |
+|---|---|---|
+| Haftalık kova deseni (eski, yanlış ölçüt) | 7.611 | %14,2 |
+| + hiç ≥7 gün boşluk yok | 566 | %1,1 |
+| **Kayan pencere + o gün T2 kazanmıyor** (üretim semantiği) | **4.605** | **%8,6** |
+
+Karar: ölçüt kayan pencereye çevrildi (`_t3_kayan_pencere()`). Seçilen öğrenci değişti
+(123418218 → test 990002) ve T3 simülasyonda tetiklendi: 2027-05-23'te
+`bu 1 / geçen 15 / önceki 37` — koşulu birebir sağlıyor.
+
+**Tez için anlamı:** T3 kâğıt üstünde %14'lük bir desen, uygulamada %8,6. Fark öncelik
+sırasından geliyor; T3'e uyan öğrencilerin yarısında T2 önce tetiklendiği için T3 hiç
+görülmez. Tetikleyici yaygınlığı bildirilirken **öncelik sırası sonrası** oran verilmeli.
+
+### Simülasyon idempotensi: anket kolonları tohumdan geri okunuyor
+
+Hizalama sonrası ikinci koşu birinciden farklı çıktı: **320 → 241 gönderim**, tercih saatleri
+13:00/19:00 → 09:00. Sebep: M1 Zaman dalı ve "saat tercihi güncelleme" kanalı
+`preferred_study_time` / `preferred_message_time` / `weekly_hours_available`'ı **koşu içinde
+değiştiriyor**, `simulasyonuSifirla()` ise bu kolonlara dokunmuyordu (sabit bir değere çekmek
+de olmazdı — anketi silerdi).
+
+Karar: `simulasyon_veri_kaydirma.py` yazdığı profil satırının anlık görüntüsünü
+**`simulasyon_tohum_profil`** tablosunda bırakıyor; sıfırlama anket kolonlarını buradan geri
+alıyor. Tablo Doctrine'in bilmediği Python-yönetimli bir tablo (`gun_tahmini_gecmisi` deseni)
+ve şema sapmasın diye her koşuda `LIKE student_profile` ile yeniden yaratılıyor.
+
+Doğrulandı: üç ardışık solo koşu birebir aynı; takım içi koşu da solo koşuyla aynı (yalnızca
+üretim damgası farklı). 51 test, 413 doğrulama geçiyor.
+
+### Yanıt politikası sınav öncesi varyantlarını kapsıyor
+
+T3 ilk tetiklendiğinde `tetikleyici_t3_sinav_oncesi_v1_v3` gitti ama politikada karşılığı
+yoktu; mesaj yanıtsız kaldı ve **kapanış yönlendirmesi (K3) o dalda hiç yürümedi**. Politikaya
+T2/T3/T4'ün sınav öncesi varyantları ve T4 Normal eklendi. Buton metinleri
+`WhatsAppTemplate::butonlar()`'dan birebir alınır — webhook gelen metni butonla eşleştirerek
+yönlendiriyor, yaklaşık metin sessizce düşer.
+
+Sonuç: **15 kanalın 15'i sınandı** (önceki durum 14/15, T3 eksikti).
+
 ## 2026-12-10
+
+- **DÖNEM SİMÜLASYONU ÇALIŞIYOR — dönem başından sonuna, gün gün, tek öğrenciyle.**
+  *Parçalar:* `test-senaryolari/simulasyon-tohum.sh` (tohumu TEST şemasına atar) +
+  `tests/Simulasyon/DonemSimulasyonuTest.php` (97 günü yürütür) → çıktı
+  `test-senaryolari/donem-simulasyonu-998851.md`.
+  *Döngü:* her gün için (1) `ogrenci_erisim_ozeti` O GÜNE KADARKİ erişimlerden yeniden
+  hesaplanır — yoksa tetikleyiciler dönem sonu fotoğrafına bakar ve T2/T3 anlamsızlaşır;
+  (2) saat 02:30'a kurulup `--tarih=D` ile gece kararı koşar; (3) kuyruğa satır düştüyse saat o
+  satırın `target_at`'ine **15 dakikalık cron tikine yuvarlanarak** kurulur ve `--simdi` ile
+  dispatcher koşar (dispatcher'ı her saat koşturmaktan hem hızlı hem gerçeğe uygun);
+  (4) giden mesaja arketip politikasıyla GERÇEK `POST /webhook/whatsapp` üzerinden yanıt
+  verilir, reaktif zincir butonsuz kapanışa kadar oynanır; (5) öğrenci durumu ve her mesaj
+  nota yazılır.
+  *Gerçek gönderim YOK — üç katman:* test şeması, casus istemciler, `services_test.yaml`
+  içindeki `MockHttpClient` + sahte kimlikler.
+  *TEK ÖĞRENCİ bilinçli (kullanıcı kararı):* 40 kişi örneklem düşüncesiydi, oysa simülasyonun
+  işi kod yollarını koşturmak. Bir kişi kronolojik yürüyüşü ve A1 iddiasını kanıtlar; karşılıklı
+  dışlayan yollar (hiç yanıtlamayan / çıkan / M1'in diğer iki dalı) tek kişide test EDİLEMEZ —
+  onlar için arketip başına BİRER öğrenci, sonraki aşama.
+  *Sınanan (20 proaktif gönderim):* günlük kontrol 14 (övgü/düz seçimi erişime göre), sınav günü
+  4 (vize+final, iki gün), M1 açılışı (T2'den) 1 ve ardından TAM ağaç — "Zamanım yok" →
+  zamanTakip → "Haftada 1 oturum" → saat sorusu → "Sabah" → kapanış, T2 Sınav Öncesi varyantı 1.
+  **Saat önceliği baştan sona görünür hâlde çalıştı:** 09:00 (tercih) → 14 günlük pencere
+  2027-03-09'da kapanınca **22:00** (gözlenen 21:48, `secenek_b_bireysel`, dairesel fark 11,2
+  saat > 4) → M1'de "Sabah" seçilince pencere yeniden açıldı ve 09:00'a döndü → Final Öncesi
+  fazında **18:30** (o fazın gözlemi 18:21). Saat enjeksiyonu olmadan bu dalların hiçbiri
+  görünmezdi.
+  *SINANMAYANLAR ve nedenleri nota yazıldı:* T1 (öğrencinin 1. haftada erişimi var), T3 (bu
+  desende iki ARDIŞIK yarılanma yok), T4 (kohort medyanı tek öğrenciden hesaplanıyor; kimse
+  kendi medyanının %70'inin altına düşemez), 72 saat hatırlatması (yanıtsız kalan tetikleyicinin
+  72. saati dönem sonundaki Sınav Günü satırına denk geldi, o gün kuyrukta bekleyen satır olduğu
+  için atlanıyor), çıkış/oturum sınırı (yanıt politikası işbirlikçi).
+  *BULUNAN KUSUR — idempotens:* ilk iki koşum FARKLI çizelge üretti (28 vs 20 mesaj, birinde M1
+  var birinde yok). Sebep: ilk koşumun bıraktığı `last_barrier_type` M1'i bastırıyor, ayrıca
+  önceki testlerden kalan `scheduled_message` satırları günlük kontrolün övgü/düz seçimini
+  çeviriyordu. Harness artık her koşumda öğrencinin DEĞİŞKEN durumunu ve mesaj geçmişini
+  sıfırlıyor (davranış verisine dokunmadan); iki ardışık koşumun çıktısı artık **birebir aynı**
+  (üretim tarihi satırı hariç, diff ile doğrulandı). İlk raporladığım 28 sayısı kirli koşumdandı;
+  yeniden üretilebilir sayı **20**.
+
+- **Dönem simülasyonu — "şimdi" tek bir servise taşındı (saat enjeksiyonu).**
+  *Sorun:* kod zamanı doğrudan işletim sisteminden alıyordu (`new \DateTimeImmutable()`,
+  src'de 28 yer). Zaman dışarıdan verilemediği için dönem simülasyonu mümkün değildi.
+  *Çözüm:* `App\Service\Saat` (psr/clock'un `ClockInterface`'ini uygular) ve test ikizi
+  `tests/Webhook/SahteSaat`. Desen yeni değil — `WhatsAppClient`/`CasusWhatsAppClient`
+  ikilisinin ZAMAN için aynısı. **Yeni bağımlılık YOK:** `symfony/clock` kurmak yerine
+  `psr/clock` arayüzü (zaten kurulu) uygulandı; ihtiyacımız tek bir metot.
+  *Kapsam — yalnızca MANTIK taşıyan okumalar (10 yer):* denetleyicide ana `$simdi`, tekrar
+  koruması ve üç `gidenKaydet` damgası; `app:zamanlanmis-mesajlari-gonder` (`--simdi`'nin
+  varsayılanı), `app:simule-webhook-yaniti`, `app:send-tanitim`,
+  `app:degerlendir-gunluk-tetikleyiciler` (`--tarih`'in varsayılanı + `ScheduledMessage.createdAt`)
+  ve `preference_set_at` zinciri. DIŞARIDA: entity'lerdeki `touch()`/`updated_at` (denetim
+  damgası) ve Meta'nın kendi `timestamp` alanından üretilen anlar — simülasyonun davranışını
+  etkilemiyorlar.
+  *`preference_set_at` için imza değişti:* `StudentProfile::setPreferredMessageTime()` artık
+  anı parametre alıyor; `EngagementFlowService::zamanSaatYanitiIsle()` ve `WebhookYanitRouter`
+  elindeki `$simdi`'yi geçiriyor. Gerekçe: o damga `MessageTimePriorityResolver`'ın **14 günlük
+  deneme penceresini** hesapladığı değer, yani mantık taşıyor — gerçek saate bağlı kalsa pencere
+  sıkıştırılmış koşumda hiç kapanmaz ve "gözlenen saat tercihi ezer" dalı hiç çalışmazdı.
+  *Üretimde davranış DEĞİŞMEDİ:* gerçek saat aynı değeri döndürüyor; 50 testlik süit yeşil.
+  *Testle kanıtlandı (`tests/Webhook/SaatEnjeksiyonuTest.php`, 4 test):* sahte saat konulduğunda
+  `preference_set_at` ve `oturum_mesaji.olusturulan_at` SİMÜLE zamana yazılıyor, "1 hafta sonra"
+  yanıtı `silence_until`'ı simüle zamandan +7 gün kuruyor, saat koşum içinde ilerletilebiliyor.
+  Bu test şart: çağrıları servise taşımak testler geçtiği sürece "çalışıyor" gibi görünür, asıl
+  soru veritabanına hangi zamanın yazıldığıdır.
+  *Kurulumda iki tuzak (ikisi de çalıştırılarak bulundu):* (1) `Saat` `final` OLAMAZ — test
+  ikizi ondan türüyor. (2) Test konteynerinde `ClockInterface` kimliğine `set()` YAPILAMAZ:
+  takma ad derleme sırasında çözülüp kaldırılıyor ("service or alias has been removed or
+  inlined"), deneme istisna fırlatıp çekirdeği ayakta bırakıyor ve sonraki testler "kernel
+  already booted" ile zincirleme düşüyor. Değiştirme `App\Service\Saat` kimliğiyle yapılmalı.
+
+- **Dönem simülasyonu — Adım A: dispatcher'a `--simdi` (zaman yolculuğu) eklendi.**
+  *Niye gerekliydi:* `app:degerlendir-gunluk-tetikleyiciler` zaten `--tarih` alıyordu, ama
+  dispatcher'ın hiç `configure()`'u yoktu; `findDue()` `target_at <= NOW()` sorduğu için 2027
+  tarihli kuyruk satırları hiçbir zaman "zamanı gelmiş" sayılmıyordu. Dönem simülasyonu bu
+  yüzden mümkün değildi.
+  *Değişiklik küçük tutuldu:* komut `$simdi`'yi zaten baştan sona taşıyordu (findDue, markSent,
+  günlük/haftalık sayaçlar, oturum açılışı, `oturum_mesaji`); tek değişiklik onun nereden
+  geldiği.
+  *PROD'DA REDDEDİLİR, kozmetik değil:* bu komut GERÇEK gönderim yapıyor ve geçmiş bir `--simdi`
+  ileri tarihli satırları bir anda gönderilebilir hâle getirir — 2026-11-10'daki "jeton
+  yenilenince birikmiş ne varsa gider" kazasının elle tetiklenmiş hâli. Muhafız testle
+  doğrulandı.
+  *KATI BİÇİM (çalıştırılarak bulunan iki sebep):* `new \DateTimeImmutable($deger)` yerine
+  `createFromFormat('!Y-m-d[ H:i[:s]]')`. (1) `DateMalformedStringException`'ın mesajı hatalı
+  baytı HAM taşıyor; Türkçe bir girdide (`"dün olabilir"`) geçersiz UTF-8 üretiyor ve Symfony'nin
+  blok biçimlendiricisi mesajı YUTUYOR — operatör boş bir `[ERROR]` görüyordu. `php -l` bunu
+  yakalamaz, testi yazınca çıktı. (2) Serbest `strtotime` sözdizimi (`"+1 day"`, `"yesterday"`)
+  sessizce çalışıp zaman yolculuğunu kazaya çevirirdi. `!` öneki belirtilmeyen alanları
+  sıfırlıyor, yoksa `--simdi=2027-03-15` gerçek saatle karışık bir an üretirdi.
+  *Testler:* `tests/Command/DispatchZamanYolculuguTest.php` (11 test) — prod muhafızı, altı
+  geçersiz girdi, üç kabul biçimi + sıfırlama, ve ASIL doğrulama: kuyruğa 2027-03-15 09:00
+  hedefli satır konup eşiğin iki yanında koşuluyor (08:59 → gönderilmiyor, 09:00 → gönderiliyor).
+  *Yeni test aracı:* `tests/Webhook/CasusWhatsAppTemplateSender.php` — `CasusWhatsAppClient`'ın
+  PROAKTİF karşılığı. Dönem simülasyonu harness'ının ön koşulu: 14 haftalık koşum aksi halde
+  yüzlerce gerçek WhatsApp mesajı atardı.
 
 - **BULGU: Meta, MARKETING şablonlarını kabul edip sonra düşürüyor (hata 131049).** İlk gerçek
   T0 gönderimi API tarafından kabul edildi (wamid döndü), **9 saniye sonra** `failed` bildirimi

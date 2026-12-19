@@ -808,6 +808,10 @@ final class SenaryoTablosuTest extends WebTestCase
     private function satirlariSil(): void
     {
         $this->conn->executeStatement("DELETE FROM islenen_webhook_mesaji WHERE wamid LIKE 'wamid.test.%'");
+        // `oturum_mesaji` DE silinmeli (2026-12-10'da bulundu): bu satır eksikti ve test şeması
+        // 26 Kasım'dan beri öksüz satır biriktiriyordu (3788 satır) — öğrenci silinip mesaj
+        // geçmişi kalıyordu. Dev şemasında aynı sınıf kalıntı bugün temizlendi.
+        $this->conn->executeStatement('DELETE FROM oturum_mesaji WHERE ogrenci_no = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM scheduled_message WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM student_profile WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM ogrenci WHERE ogrenci_no = ?', [self::OGRENCI_NO]);

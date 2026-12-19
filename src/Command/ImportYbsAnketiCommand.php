@@ -12,6 +12,7 @@ use App\Repository\StudentProfileRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -87,6 +88,7 @@ class ImportYbsAnketiCommand extends Command
         private readonly EntityManagerInterface $entityManager,
         private readonly OgrenciRepository $ogrenciRepository,
         private readonly StudentProfileRepository $studentProfileRepository,
+        private readonly ClockInterface $saat,
     ) {
         parent::__construct();
     }
@@ -192,7 +194,7 @@ class ImportYbsAnketiCommand extends Command
             [$saat, $cokluDilim] = $this->parsePreferredStudyTime($row['preferredStudyTime']);
             if (null !== $saat) {
                 $profil->setPreferredStudyTime($saat);
-                $profil->setPreferredMessageTime($saat->temsilciSaat());
+                $profil->setPreferredMessageTime($saat->temsilciSaat(), $this->saat->now());
                 if ($cokluDilim) {
                     ++$alanUyarilari['preferredStudyTimeCoklu'];
                 }

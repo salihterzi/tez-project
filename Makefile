@@ -50,6 +50,12 @@ test-sema: ## Test şemasını oluştur/güncelle (whatsapp_messenger_test)
 		GRANT ALL PRIVILEGES ON whatsapp_messenger_test.* TO \"app\"@\"%\"; FLUSH PRIVILEGES;"'
 	$(PHP) sh -c 'APP_ENV=test bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing'
 
+# 2026-12-11: `test-senaryolari/*.md` raporlarını Word'e çevirir. python-docx ANA MAKİNEDE
+# kurulu (python konteynerinde yok) — `tez_iskeleti_olustur.py` de oradan koşuyor. Raporlar
+# her test koşumunda yeniden üretildiği için bu hedef `make test`ten SONRA çalıştırılmalı.
+test-raporu: ## test-senaryolari/*.md → Test_Raporu.docx (yatay; dikey için c='--dikey')
+	python3 python/test_raporu_docx.py $(c)
+
 # --- Tez projesi denetim kısayolları (2026-11-11) ---
 denetim: ## Doküman ↔ kod çelişki taraması
 	python3 python/dokuman_denetimi.py

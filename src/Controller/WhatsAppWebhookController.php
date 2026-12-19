@@ -25,6 +25,7 @@ use App\Service\PersonaResolver;
 use App\Service\WebhookMesajTekrarKorumasi;
 use App\Service\WebhookYanitRouter;
 use App\Service\WhatsAppClient;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -74,6 +75,9 @@ class WhatsAppWebhookController extends AbstractController
         private readonly WebhookYanitRouter $kararAgaciRouter,
         private readonly WebhookMesajTekrarKorumasi $tekrarKorumasi,
         private readonly OturumMesajLoglayici $oturumMesajlari,
+        // "Şimdi" tek kaynaktan (2026-12-10) — dönem simülasyonu zamanı dışarıdan verebilsin
+        // diye. Üretimde {@see \App\Service\Saat} gerçek zamanı döner, davranış değişmez.
+        private readonly ClockInterface $saat,
         private readonly LoggerInterface $logger,
         #[Autowire(env: 'WHATSAPP_VERIFY_TOKEN')]
         private readonly string $verifyToken,
@@ -171,7 +175,7 @@ class WhatsAppWebhookController extends AbstractController
         // Meta retry/çift teslimat koruması (2026-10-28): wamid'i ATOMİK olarak sahiplen.
         // Eski koruma `conversation_message`'a bakıyordu ama karar ağacı dalı o tabloya hiç
         // yazmıyor — koruma o akışta fiilen çalışmıyordu (bkz. WebhookMesajTekrarKorumasi).
-        if (!$this->tekrarKorumasi->ilkKezMiIsleniyor($whatsappMessageId, new \DateTimeImmutable())) {
+        if (!$this->tekrarKorumasi->ilkKezMiIsleniyor($whatsappMessageId, $this->saat->now())) {
             $this->logger->info('WhatsApp webhook: mesaj zaten işlenmiş, atlanıyor.', ['wamid' => $whatsappMessageId]);
 
             return $this->ok();
@@ -287,7 +291,7 @@ class WhatsAppWebhookController extends AbstractController
             return;
         }
 
-        $simdi = new \DateTimeImmutable();
+        $simdi = $this->saat->now();
         $this->markUnansweredRepliesIfAny($ogrenci->getOgrenciNo(), $simdi);
 
         $profil = $this->studentProfileRepository->find($ogrenci->getOgrenciNo());
@@ -730,7 +734,7 @@ class WhatsAppWebhookController extends AbstractController
         // başarısızsa ayar da hak da harcanmamış olur, öğrenci tekrar deneyebilir.
         $profil->sayiYazildiginiKaydet();
         $this->studentProfileRepository->getEntityManager()->flush();
-        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, new \DateTimeImmutable());
+        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $this->saat->now());
 
         $this->logger->info('Karar ağacı: öğrenci haftalık gün sayısını kendi isteğiyle güncelledi (oturumda bir kez).', [
             'ogrenciNo' => $ogrenci->getOgrenciNo(),
@@ -784,7 +788,7 @@ class WhatsAppWebhookController extends AbstractController
         $profil->setMesajCikisiAt(null);
         $profil->setMesajCikisiKaynagi(null);
         $this->studentProfileRepository->getEntityManager()->flush();
-        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, new \DateTimeImmutable());
+        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $this->saat->now());
 
         $this->logger->info('Karar ağacı: öğrenci "Merhaba" yazarak susturmayı kendi isteğiyle sonlandırdı.', [
             'ogrenciNo' => $ogrenci->getOgrenciNo(),
@@ -1136,7 +1140,7 @@ class WhatsAppWebhookController extends AbstractController
         // mesaj üretme riski doğurmuyor.
         $profil->akisTamamlandiBildirimiKaydet();
         $this->studentProfileRepository->getEntityManager()->flush();
-        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, new \DateTimeImmutable());
+        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $this->saat->now());
 
         $this->logger->info('Karar ağacı: bekleyen akış yok, oturum bildirimi gönderildi (oturumda bir kez).', [
             'ogrenciNo' => $ogrenci->getOgrenciNo(),

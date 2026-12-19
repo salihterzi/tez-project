@@ -31,6 +31,7 @@ use App\Service\ResponseFollowUpPolicy;
 use App\Service\TriggerMessageCatalog;
 use App\Service\TriggerMessageSelector;
 use App\Service\FlowOutcome;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -120,6 +121,7 @@ class EvaluateDailyTriggersCommand extends Command
         private readonly OgrenciErisimOzetiRepository $erisimOzetiRepository,
         #[Target('tetikleyici')]
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $saat,
     ) {
         parent::__construct();
     }
@@ -139,7 +141,7 @@ class EvaluateDailyTriggersCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         $tarihStr = $input->getOption('tarih');
-        $today = (null !== $tarihStr ? new \DateTimeImmutable($tarihStr) : new \DateTimeImmutable())->setTime(0, 0);
+        $today = (null !== $tarihStr ? new \DateTimeImmutable($tarihStr) : $this->saat->now())->setTime(0, 0);
 
         $sonuclar = $this->evaluator->evaluateAll($today);
         $tumOgrenciNolar = array_map(static fn (EngagementTriggerResult $s): int => $s->ogrenciNo, $sonuclar);
@@ -745,7 +747,7 @@ class EvaluateDailyTriggersCommand extends Command
             $telefon,
             $persona?->value,
             $hedefZaman,
-            new \DateTimeImmutable(),
+            $this->saat->now(),
         );
 
         if (null !== $ilgiliSentMessageLogId) {

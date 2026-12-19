@@ -209,10 +209,12 @@ class EngagementFlowService
      * saate eşlenir (bkz. proje notları, bu akış şu an yalnızca "zaman" engeli + "haftada 1 kısa
      * oturum" dalında tetikleniyor).
      */
-    public function zamanSaatYanitiIsle(StudentProfile $profile, PreferredStudyTime $saat, Persona $persona): FlowOutcome
+    public function zamanSaatYanitiIsle(StudentProfile $profile, PreferredStudyTime $saat, Persona $persona, \DateTimeImmutable $simdi): FlowOutcome
     {
         $profile->setPreferredStudyTime($saat);
-        $profile->setPreferredMessageTime($saat->temsilciSaat());
+        // `$simdi` zorunlu (2026-12-10): `preference_set_at` 14 günlük deneme penceresini
+        // belirliyor, yani mantık taşıyor — gerçek saate bağlı bırakılamaz (dönem simülasyonu).
+        $profile->setPreferredMessageTime($saat->temsilciSaat(), $simdi);
         $profile->setPendingFlowStep(null);
 
         return new FlowOutcome(EngagementFlowMessages::zamanSaatKapanis($persona), null, WhatsAppTemplate::ZamanSaatKapanis);

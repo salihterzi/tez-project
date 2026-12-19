@@ -8,6 +8,7 @@ use App\Repository\StudentProfileRepository;
 use App\Service\OturumMesajLoglayici;
 use App\Service\PersonaResolver;
 use App\Service\WhatsAppTemplateSender;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -46,6 +47,7 @@ class SendTanitimCommand extends Command
         private readonly WhatsAppTemplateSender $templateSender,
         private readonly StudentProfileRepository $studentProfileRepository,
         private readonly OturumMesajLoglayici $oturumMesajlari,
+        private readonly ClockInterface $saat,
     ) {
         parent::__construct();
     }
@@ -157,7 +159,7 @@ class SendTanitimCommand extends Command
             return Command::FAILURE;
         }
 
-        $simdi = new \DateTimeImmutable();
+        $simdi = $this->saat->now();
 
         // TANITIM BAĞLAMI (2026-11-26, kullanıcı kararı): bundan sonra öğrenciden gelen İLK
         // mesaj T0'a yanıt sayılacak. İşaretçi YALNIZCA gönderim başarılı olduktan sonra

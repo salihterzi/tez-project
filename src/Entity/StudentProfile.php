@@ -595,10 +595,17 @@ class StudentProfile
      * "şimdi"ye güncellenir (2 haftalık deneme penceresi buradan hesaplanır) — ayrıca elle set
      * edilmesi gerekmez. `null` set edilirse zaman damgası da temizlenir.
      */
-    public function setPreferredMessageTime(?\DateTimeImmutable $preferredMessageTime): static
+    /**
+     * `$simdi` (2026-12-10): `preference_set_at`, {@see \App\Service\MessageTimePriorityResolver}'ın
+     * 14 GÜNLÜK DENEME PENCERESİNİ hesapladığı damga — yani mantık taşıyor, denetim damgası
+     * değil. Dönem simülasyonunda gerçek saate bağlı kalırsa pencere hiç kapanmaz ve
+     * "gözlenen saat tercihi ezer" dalı hiç çalışmaz. `null` geçilirse gerçek zamana düşer
+     * (geriye dönük uyumluluk).
+     */
+    public function setPreferredMessageTime(?\DateTimeImmutable $preferredMessageTime, ?\DateTimeImmutable $simdi = null): static
     {
         $this->preferredMessageTime = $preferredMessageTime;
-        $this->preferenceSetAt = null !== $preferredMessageTime ? new \DateTimeImmutable() : null;
+        $this->preferenceSetAt = null !== $preferredMessageTime ? ($simdi ?? new \DateTimeImmutable()) : null;
         $this->touch();
 
         return $this;

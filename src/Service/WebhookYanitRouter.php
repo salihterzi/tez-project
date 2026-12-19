@@ -44,7 +44,7 @@ final class WebhookYanitRouter
             null => null,
             FlowStep::EngelBekleniyor => $this->barrier($profile, $girdi, $persona),
             FlowStep::ZamanTakibiBekleniyor => $this->zaman($profile, $girdi, $persona),
-            FlowStep::ZamanGunSaatiBekleniyor => $this->zamanSaat($profile, $girdi, $persona),
+            FlowStep::ZamanGunSaatiBekleniyor => $this->zamanSaat($profile, $girdi, $persona, $simdi),
             FlowStep::ZamanDonusSuresiBekleniyor => $this->zamanDonus($profile, $girdi, $persona, $simdi),
             FlowStep::ZorlukTakibiBekleniyor => $this->zorluk($profile, $girdi, $persona),
             FlowStep::ZorlukNotBekleniyor => $this->engagementFlowService->zorlukNotYanitiIsle($profile, $girdi, $persona),
@@ -69,11 +69,11 @@ final class WebhookYanitRouter
         return null !== $yanit ? $this->engagementFlowService->zamanYanitiIsle($profile, $yanit, $persona) : null;
     }
 
-    private function zamanSaat(StudentProfile $profile, string $girdi, Persona $persona): ?FlowOutcome
+    private function zamanSaat(StudentProfile $profile, string $girdi, Persona $persona, \DateTimeImmutable $simdi): ?FlowOutcome
     {
         $saat = PreferredStudyTime::fromButonMetni($girdi);
 
-        return null !== $saat ? $this->engagementFlowService->zamanSaatYanitiIsle($profile, $saat, $persona) : null;
+        return null !== $saat ? $this->engagementFlowService->zamanSaatYanitiIsle($profile, $saat, $persona, $simdi) : null;
     }
 
     private function zamanDonus(StudentProfile $profile, string $girdi, Persona $persona, \DateTimeImmutable $simdi): ?FlowOutcome

@@ -7,6 +7,7 @@ use App\Repository\SentMessageLogRepository;
 use App\Repository\StudentProfileRepository;
 use App\Service\PersonaResolver;
 use App\Service\WebhookYanitRouter;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -37,6 +38,7 @@ class SimulateWebhookReplyCommand extends Command
         private readonly SentMessageLogRepository $sentMessageLogRepository,
         private readonly PersonaResolver $personaResolver,
         private readonly WebhookYanitRouter $router,
+        private readonly ClockInterface $saat,
     ) {
         parent::__construct();
     }
@@ -80,7 +82,7 @@ class SimulateWebhookReplyCommand extends Command
             return Command::FAILURE;
         }
 
-        $simdi = new \DateTimeImmutable();
+        $simdi = $this->saat->now();
         $yanitsizKayitlar = $this->sentMessageLogRepository->findUnansweredByStudent($ogrenci->getOgrenciNo());
         if ([] !== $yanitsizKayitlar) {
             foreach ($yanitsizKayitlar as $kayit) {

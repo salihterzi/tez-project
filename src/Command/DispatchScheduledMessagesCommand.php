@@ -12,12 +12,15 @@ use App\Repository\StudentProfileRepository;
 use App\Service\OturumMesajLoglayici;
 use App\Service\TriggerMessageSelector;
 use App\Service\WhatsAppTemplateSender;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
@@ -58,14 +61,63 @@ class DispatchScheduledMessagesCommand extends Command
         private readonly OturumMesajLoglayici $oturumMesajlari,
         #[Target('tetikleyici')]
         private readonly LoggerInterface $logger,
+        private readonly ClockInterface $saat,
+        #[Autowire(param: 'kernel.environment')]
+        private readonly string $ortam = 'dev',
     ) {
         parent::__construct();
+    }
+
+    protected function configure(): void
+    {
+        $this->addOption(
+            'simdi',
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Gönderim anı olarak kullanılacak zaman — "Y-m-d", "Y-m-d H:i" ya da "Y-m-d H:i:s" '
+            .'(örn. "2027-03-15 09:00"). YALNIZCA dönem '
+            .'simülasyonu için; prod ortamında REDDEDİLİR. Varsayılan: gerçek şimdi.',
+        );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-        $simdi = new \DateTimeImmutable();
+
+        // `--simdi` ZAMAN YOLCULUĞU (2026-12-10, kullanıcı kararı: dönem simülasyonu).
+        // Komut `$simdi`'yi zaten baştan sona taşıyordu (findDue, markSent, günlük/haftalık
+        // sayaçlar, oturum açılışı, oturum_mesaji kaydı) — tek değişiklik onun nereden geldiği.
+        //
+        // PROD'DA REDDEDİLİR, kozmetik değil: bu komut GERÇEK gönderim yapıyor ve geçmiş bir
+        // `--simdi` ileri tarihli kuyruk satırlarını "zamanı gelmiş" sayar. Yani prod'da tek bir
+        // yanlış parametre, haftalar sonrasına planlanmış mesajları bir anda öğrencilere
+        // gönderebilirdi — projenin "jeton yenilenince birikmiş ne varsa gider" kazasının
+        // (2026-11-10) elle tetiklenmiş hâli.
+        $simdiStr = $input->getOption('simdi');
+        if (null !== $simdiStr) {
+            if ('prod' === $this->ortam) {
+                $io->error('--simdi prod ortamında kullanılamaz: geçmiş bir an, ileri tarihli kuyruk satırlarını gerçekten gönderir.');
+
+                return Command::FAILURE;
+            }
+
+            $simdi = self::simdiAyristir((string) $simdiStr);
+            if (null === $simdi) {
+                $io->error(
+                    '--simdi biçimi geçersiz. Kabul edilen biçimler: "Y-m-d", "Y-m-d H:i", '
+                    .'"Y-m-d H:i:s" (örn. "2027-03-15 09:00").',
+                );
+
+                return Command::FAILURE;
+            }
+
+            $io->warning(sprintf(
+                'ZAMAN YOLCULUĞU: gönderim anı "%s" olarak alındı (gerçek şimdi değil).',
+                $simdi->format('Y-m-d H:i:s'),
+            ));
+        } else {
+            $simdi = $this->saat->now();
+        }
 
         $bekleyenler = $this->scheduledMessageRepository->findDue($simdi);
 
@@ -90,6 +142,34 @@ class DispatchScheduledMessagesCommand extends Command
         ));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * `--simdi` değerini KATI biçimlerle ayrıştırır; tanımadığı değerde `null` döner.
+     *
+     * NİYE `new \DateTimeImmutable($deger)` DEĞİL (2026-12-10, çalıştırılarak bulundu):
+     * (1) `DateMalformedStringException`'ın mesajı hatalı baytı HAM olarak taşıyor ve Türkçe
+     * bir girdide geçersiz UTF-8 üretiyor — Symfony'nin blok biçimlendiricisi o mesajı
+     * yutuyor, operatör BOŞ bir `[ERROR]` görüyordu (`php -l` bunu yakalamaz).
+     * (2) Serbest `strtotime` sözdizimi bu seçenek için tuzak: `"+1 day"`, `"yesterday"` gibi
+     * değerler sessizce çalışır ve zaman yolculuğunu kazaya çevirir. Simülasyon harness'ı
+     * zaten tam tarih veriyor; katı biçim niyeti açık kılıyor.
+     *
+     * `!` öneki belirtilmeyen alanları sıfırlar: `"2027-03-15"` → 00:00:00, `"… 09:00"` → :00.
+     */
+    private static function simdiAyristir(string $deger): ?\DateTimeImmutable
+    {
+        foreach (['Y-m-d H:i:s', 'Y-m-d H:i', 'Y-m-d'] as $bicim) {
+            $tarih = \DateTimeImmutable::createFromFormat('!'.$bicim, $deger);
+            $hatalar = \DateTimeImmutable::getLastErrors();
+
+            if (false !== $tarih
+                && (false === $hatalar || (0 === $hatalar['warning_count'] && 0 === $hatalar['error_count']))) {
+                return $tarih;
+            }
+        }
+
+        return null;
     }
 
     private function gonder(ScheduledMessage $kayit, \DateTimeImmutable $simdi): bool
