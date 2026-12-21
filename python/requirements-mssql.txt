@@ -1,0 +1,7 @@
+# MSSQL ham veri sahanlığından okumak için — YALNIZCA `python_mssql` derleme
+# hedefinde kurulur (2026-12-19).
+#
+# NİYE `requirements.txt`TE DEĞİL: o dosyayı `python_base` kuruyor ve o imaj
+# prod'a gidiyor. pyodbc orada hiç kullanılmıyor, ayrıca çalışma zamanında
+# libodbc'ye ihtiyaç duyuyor — prod imajında olmayan bir sistem kütüphanesi.
+pyodbc>=5.1,<6.0

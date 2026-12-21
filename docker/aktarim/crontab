@@ -1,0 +1,29 @@
+# Kurumsal çıkarım aktarımı — gece hattı (2026-12-19)
+#
+# SIRA ZORUNLUDUR ve `docker/python/crontab` ile BİRLİKTE okunmalıdır:
+#   01:00  mssql_aktarim.py --dun        ← BU DOSYA (kurumsal kaynaktan dünün verisi)
+#   01:15  mssql_aktarim.py --telafi 7   ← BU DOSYA (kaçan günleri tamamlar)
+#   01:30  ogrenci_erisim_ozeti.py       ← python konteyneri (T1-T4'ün okuduğu tabloyu kurar)
+#   01:40  mesaj_zamanlamasi_hibrit.py   ← python konteyneri
+#   01:50  mesaj_zamanlamasi_gun_hibrit.py
+#   02:30  app:degerlendir-gunluk-tetikleyiciler  ← php konteyneri
+#
+# AKTARIM 01:30'DAN ÖNCE OLMAK ZORUNDA: `ogrenci_erisim_ozeti.py` erişim özetini bu
+# tablolardan türetiyor. Sonra koşarsa özet dünün verisiyle kurulur ve tetikleyiciler
+# bayat veriye karar verir — bu hata sınıfı 2026-11-11'de yaşandı (bayat
+# `son_erisim_tarihi` yüzünden T2 TÜM öğrenciler için tetiklendi).
+#
+# TELAFİ NİYE AYRI SATIR: 01:00 koşumu kaynağa erişemezse ya da konteyner kapalıysa
+# o günün verisi eksik kalır. `--telafi 7`, alım defterinde BAŞARILI kaydı olmayan
+# günleri bulup tamamlıyor (kullanıcı kararı: "log atılırsa ona göre tekrar çağırılıp
+# çağırılmayacağına karar verilebilir"). İki koşum da idempotent — kapsam silme.
+#
+# SAAT DİLİMİ: konteyner TZ=Europe/Istanbul. Cron OS saatini kullandığı için şart;
+# aksi halde 01:00 UTC = 04:00 yerel olur ve 01:30'daki özetten SONRA koşar.
+#
+# Cron ortam değişkenlerini MİRAS ALMAZ — entrypoint /app/cron.env dosyasını yazar.
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+
+ 0 1 * * * . /app/cron.env; cd /app && python mssql_aktarim.py --dun       >> /app/var/log/aktarim.log 2>&1
+15 1 * * * . /app/cron.env; cd /app && python mssql_aktarim.py --telafi 7  >> /app/var/log/aktarim.log 2>&1

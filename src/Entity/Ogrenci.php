@@ -22,6 +22,11 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity(repositoryClass: OgrenciRepository::class)]
 #[ORM\Table(name: 'ogrenci')]
+// İndeksler ENTITY'DE DE bildirilmeli (2026-12-19): yalnızca migration'a yazmak
+// `doctrine:schema:validate`ı "DROP INDEX" önerir hâle getiriyor — şema ile eşleme
+// sessizce ayrışır (CLAUDE.md'nin elle yazılmış dizgi/şema sapması kuralının aynısı).
+#[ORM\Index(name: 'idx_ogrenci_sinif', columns: ['sinif'])]
+#[ORM\Index(name: 'idx_ogrenci_bolum_kodu', columns: ['bolum_kodu'])]
 class Ogrenci
 {
     #[ORM\Id]
@@ -31,8 +36,13 @@ class Ogrenci
     #[ORM\Column(length: 1, enumType: Cinsiyet::class)]
     private Cinsiyet $cinsiyet;
 
-    #[ORM\Column(name: 'dogum_tarihi', type: 'date_immutable')]
-    private \DateTimeImmutable $dogumTarihi;
+    /**
+     * NULL OLABİLİR (2026-12-19): kurumsal çıkarım `dogum_tarihi` vermiyor, anlık `yas`
+     * veriyor. Persona bundan sonra önce {@see self::$yas}'a bakıyor
+     * ({@see \App\Service\PersonaResolver}); bu kolon mevcut 53.431 satır için korunuyor.
+     */
+    #[ORM\Column(name: 'dogum_tarihi', type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $dogumTarihi = null;
 
     #[ORM\Column(length: 100, nullable: true)]
     private ?string $ad = null;
@@ -43,10 +53,43 @@ class Ogrenci
     #[ORM\Column(name: 'telefon_numarasi', length: 20, nullable: true)]
     private ?string $telefonNumarasi = null;
 
+    // --- Kurumsal çıkarımdan gelen alanlar (2026-12-19, kullanıcı kararı) -------------
+    // Kaynak: `kym_db.ham.ogrenci`. Hepsi nullable — mevcut satırlarda karşılıkları yok.
+
+    #[ORM\Column(name: 'bolum_kodu', length: 20, nullable: true)]
+    private ?string $bolumKodu = null;
+
+    #[ORM\Column(name: 'bolum_adi', length: 200, nullable: true)]
+    private ?string $bolumAdi = null;
+
+    #[ORM\Column(name: 'ogrenci_tipi', length: 50, nullable: true)]
+    private ?string $ogrenciTipi = null;
+
+    #[ORM\Column(name: 'kayit_turu', length: 50, nullable: true)]
+    private ?string $kayitTuru = null;
+
+    /** Resmî sınıf düzeyi — BİRİNCİL ÖRNEKLEM 3. sınıf (bkz. KARARLAR.md). */
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $sinif = null;
+
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $yariyil = null;
+
+    /**
+     * Çıkarım anındaki yaş — PERSONANIN BİRİNCİL KAYNAĞI (2026-12-19, kullanıcı kararı).
+     *
+     * Kaynak `dogum_tarihi` vermediği için persona artık buradan türetiliyor
+     * ({@see \App\Service\PersonaResolver}). ANLIK GÖRÜNTÜDÜR: hangi tarihteki yaş
+     * olduğu bu kolonda saklı değil, aktarımın alım defterinde durur. Dönem içinde
+     * KAYMAZ — 2026-11-03 kararının "persona dönem boyunca sabit kalsın" amacı korunur.
+     */
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $yas = null;
+
     public function __construct(
         int $ogrenciNo,
         Cinsiyet $cinsiyet,
-        \DateTimeImmutable $dogumTarihi,
+        ?\DateTimeImmutable $dogumTarihi = null,
         ?string $ad = null,
         ?string $soyad = null,
         ?string $telefonNumarasi = null,
@@ -76,7 +119,7 @@ class Ogrenci
         return $this;
     }
 
-    public function getDogumTarihi(): \DateTimeImmutable
+    public function getDogumTarihi(): ?\DateTimeImmutable
     {
         return $this->dogumTarihi;
     }
@@ -88,10 +131,34 @@ class Ogrenci
         return $this;
     }
 
-    /** Doğum tarihinden hesaplanan güncel yaş (tam yıl). */
-    public function getYas(): int
+    /**
+     * Doğum tarihinden hesaplanan güncel yaş (tam yıl) — `dogum_tarihi` yoksa `null`.
+     *
+     * 2026-12-19'da `getYas()`ten AYRILDI: artık `yas` adında saklanan bir kolon var
+     * (kurumsal çıkarımdan geliyor) ve ikisi farklı şeyler. Bu metot TÜRETİR, {@see
+     * self::getYas()} SAKLANANI döndürür. `dogum_tarihi` nullable olduğu için eski
+     * gövde ("->diff()" doğrudan) artık null'da ölümcül hata veriyordu.
+     *
+     * DİKKAT: "şimdi"yi doğrudan okuyor, {@see \App\Service\Saat} üzerinden DEĞİL —
+     * yalnızca gösterim amaçlı olduğu için saat enjeksiyonu kapsamına alınmadı
+     * (bkz. KARARLAR.md 2026-12-10, "KAPSAM" maddesi).
+     */
+    public function getHesaplananYas(): ?int
     {
-        return $this->dogumTarihi->diff(new \DateTimeImmutable())->y;
+        return $this->dogumTarihi?->diff(new \DateTimeImmutable())->y;
+    }
+
+    /**
+     * Kullanılabilir yaş: kurumdan BİLDİRİLEN yaş varsa o, yoksa doğum tarihinden
+     * hesaplanan. İkisi de yoksa `null`.
+     *
+     * Gösterim ve raporlama için; PERSONA bunu KULLANMAZ —
+     * {@see \App\Service\PersonaResolver} eski satırlarda yaşı DÖNEM BAŞLANGICINA göre
+     * hesaplamak zorunda (2026-11-03 kararı), bu metot ise "şimdi"ye göre hesaplıyor.
+     */
+    public function etkinYas(): ?int
+    {
+        return $this->yas ?? $this->getHesaplananYas();
     }
 
     public function getAd(): ?string
@@ -126,6 +193,90 @@ class Ogrenci
     public function setTelefonNumarasi(?string $telefonNumarasi): static
     {
         $this->telefonNumarasi = $telefonNumarasi;
+
+        return $this;
+    }
+
+    public function getBolumKodu(): ?string
+    {
+        return $this->bolumKodu;
+    }
+
+    public function setBolumKodu(?string $bolumKodu): static
+    {
+        $this->bolumKodu = $bolumKodu;
+
+        return $this;
+    }
+
+    public function getBolumAdi(): ?string
+    {
+        return $this->bolumAdi;
+    }
+
+    public function setBolumAdi(?string $bolumAdi): static
+    {
+        $this->bolumAdi = $bolumAdi;
+
+        return $this;
+    }
+
+    public function getOgrenciTipi(): ?string
+    {
+        return $this->ogrenciTipi;
+    }
+
+    public function setOgrenciTipi(?string $ogrenciTipi): static
+    {
+        $this->ogrenciTipi = $ogrenciTipi;
+
+        return $this;
+    }
+
+    public function getKayitTuru(): ?string
+    {
+        return $this->kayitTuru;
+    }
+
+    public function setKayitTuru(?string $kayitTuru): static
+    {
+        $this->kayitTuru = $kayitTuru;
+
+        return $this;
+    }
+
+    public function getSinif(): ?int
+    {
+        return $this->sinif;
+    }
+
+    public function setSinif(?int $sinif): static
+    {
+        $this->sinif = $sinif;
+
+        return $this;
+    }
+
+    public function getYariyil(): ?int
+    {
+        return $this->yariyil;
+    }
+
+    public function setYariyil(?int $yariyil): static
+    {
+        $this->yariyil = $yariyil;
+
+        return $this;
+    }
+
+    public function getYas(): ?int
+    {
+        return $this->yas;
+    }
+
+    public function setYas(?int $yas): static
+    {
+        $this->yas = $yas;
 
         return $this;
     }

@@ -72,7 +72,50 @@ services:
     ports:
       - "127.0.0.1:${HOST_DB_PORT:-3306}:3306"
 
+  # --- Kurumsal çıkarım aktarımı (2026-12-19, kullanıcı kararı: PROD'DA koşacak) ---
+  #
+  # NİYE PROD: kaynak MSSQL kurumsal ağda; erişim buradan var. Yerel sahanlık
+  # konteyneri (`mssql`) PROD'DA YOK ve gerekmiyor — aktarım doğrudan kurumsal
+  # sunucuya bağlanıyor, adresi `deploy/veri.env`den geliyor.
+  #
+  # PROFİL YOK ve `mssql` BAĞIMLILIĞI YOK: dev'deki tanım (compose.override.yaml)
+  # `profiles: [veri]` + yerel sahanlık bağımlılığı taşıyor; burada ikisi de olamaz,
+  # çünkü gece cron'unun koşması için konteynerin SÜREKLİ ayakta olması gerekiyor.
+  # İki dosya hiçbir zaman birlikte yüklenmediği için (DC_PROD override'ı almaz)
+  # aynı servis adının iki ayrı tanımı çakışmıyor.
+  #
+  # KOMUT = cron (imajın CMD'si). Dev'de `sleep infinity` ile ezilir, yani yerelde
+  # gece aktarımı kazara tetiklenmez. Zamanlama: docker/aktarim/crontab —
+  # 01:00 `--dun`, 01:15 `--telafi 7`; İKİSİ DE 01:30'daki `ogrenci_erisim_ozeti.py`
+  # ÖNCESİNDE olmak zorunda (bkz. o dosyadaki sıra açıklaması).
+  aktarim:
+    image: ${IMAGES_PREFIX:-}tez-proje-aktarim
+    build:
+      context: .
+      target: python_mssql
+    restart: unless-stopped
+    environment:
+      MYSQL_HOST: database
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-whatsapp_messenger}
+      MYSQL_USER: ${MYSQL_USER:-app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-ChangeMe}
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:-ChangeMe}@database:3306/${MYSQL_DATABASE:-whatsapp_messenger}
+      TZ: ${TZ:-Europe/Istanbul}
+    # MSSQL_* BURADA DEĞİL, env_file'da: `environment:` env_file'ı EZER, yani buraya
+    # yazılan bir MSSQL_HOST deploy/veri.env'i sessizce geçersiz kılardı.
+    env_file:
+      - deploy/veri.env
+    volumes:
+      # Cron logları dosyaya gidiyor; konteyner yenilenince kaybolmasın
+      # (`php_logs`/`python_logs` ile aynı gerekçe).
+      - aktarim_logs:/app/var/log
+    depends_on:
+      database:
+        condition: service_healthy
+
 volumes:
   php_logs:
   python_logs:
+  aktarim_logs:
   certbot_www:

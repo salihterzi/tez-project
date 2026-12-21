@@ -7,7 +7,21 @@ use App\Enum\Persona;
 use App\Enum\YasGrubu;
 
 /**
- * Bir öğrenci için {@see Persona}'yı hesaplar. Tek girdi: `ogrenci.dogum_tarihi`.
+ * Bir öğrenci için {@see Persona}'yı hesaplar.
+ *
+ * 2026-12-19 (kullanıcı kararı) — **girdi `yas` kolonu oldu.** Kurumsal çıkarım
+ * `dogum_tarihi` VERMİYOR, yerine anlık `yas` veriyor. Eşik mantığı değişmedi:
+ * {@see YasGrubu::fromYas()} zaten tam sayı yaş alıyordu (≤24 Genç, ≥65 İleri Yaş).
+ * Değişen tek şey o sayının nereden geldiği.
+ *
+ * 2026-11-03'ün 2. maddesindeki amaç KORUNUYOR: saklanan `yas` dönem içinde kaymaz,
+ * yani "dönem ortasında 25'ine giren öğrencinin hitabı sessizce değişmesin" güvencesi
+ * sürüyor. Ayrıca persona YALNIZCA mesaj metninde kullanılıyor ve mesaj yalnızca
+ * müdahale döneminde gidiyor — ön-dönemlerin personaya ihtiyacı yok, bu yüzden anlık
+ * görüntü yeterli.
+ *
+ * `yas` yoksa (mevcut 53.431 satır) eskisi gibi `dogum_tarihi`den ve DÖNEM
+ * BAŞLANGICINA göre hesaplanır — geriye dönük uyumluluk.
  *
  * 2026-11-03 (kullanıcı kararı) — iki değişiklik:
  *
@@ -45,7 +59,7 @@ final class PersonaResolver
 {
     public function resolve(Ogrenci $ogrenci): Persona
     {
-        return $this->resolveFromAlanlar($ogrenci->getDogumTarihi());
+        return $this->resolveFromAlanlar($ogrenci->getYas(), $ogrenci->getDogumTarihi());
     }
 
     /**
@@ -55,10 +69,11 @@ final class PersonaResolver
      * kullanılmak üzere eklendi (2026-10-22).
      *
      * 2026-11-03: `Cinsiyet` parametresi kaldırıldı (bkz. sınıf docblock'u).
+     * 2026-12-19: `$yas` eklendi ve ÖNCELİKLİ; `$dogumTarihi` nullable oldu.
      */
-    public function resolveFromAlanlar(\DateTimeImmutable $dogumTarihi): Persona
+    public function resolveFromAlanlar(?int $yas, ?\DateTimeImmutable $dogumTarihi = null): Persona
     {
-        return match ($this->yasGrubu($dogumTarihi)) {
+        return match ($this->yasGrubu($yas, $dogumTarihi)) {
             YasGrubu::Genc => Persona::GencYakinlik,
             YasGrubu::Yetiskin => Persona::YetiskinYakinlik,
             YasGrubu::IleriYas => Persona::IleriYasYakinlik,
@@ -70,11 +85,25 @@ final class PersonaResolver
      * madde 2). Doğum tarihi dönem başlangıcından sonraysa (veri hatası) yaş 0 kabul edilir ve
      * {@see YasGrubu::Genc}'e düşer.
      */
-    private function yasGrubu(\DateTimeImmutable $dogumTarihi): YasGrubu
+    private function yasGrubu(?int $yas, ?\DateTimeImmutable $dogumTarihi): YasGrubu
     {
-        $referans = new \DateTimeImmutable(DailyTriggerEvaluator::TERM_START_DATE);
-        $fark = $dogumTarihi->diff($referans);
+        // Kurumdan BİLDİRİLEN yaş önceliklidir (2026-12-19). Negatif/absürt değer veri
+        // hatasıdır ve yok sayılır — doğum tarihine düşülür.
+        if (null !== $yas && $yas > 0) {
+            return YasGrubu::fromYas($yas);
+        }
 
-        return YasGrubu::fromYas($fark->invert ? 0 : $fark->y);
+        if (null !== $dogumTarihi) {
+            $referans = new \DateTimeImmutable(DailyTriggerEvaluator::TERM_START_DATE);
+            $fark = $dogumTarihi->diff($referans);
+
+            return YasGrubu::fromYas($fark->invert ? 0 : $fark->y);
+        }
+
+        // İKİSİ DE YOK — veri eksikliği. `Genc` DEĞİL `Yetiskin` dönüyoruz: Genç kademesi
+        // daha hızlı tempolu ve daha az resmî bir metin üretiyor; yaşı bilinmeyen bir
+        // öğrenciye onu göndermek, orta kademeyi göndermekten daha riskli. Eşik
+        // mantığının kendisi değişmedi, yalnızca BİLİNMEYEN durumunun karşılığı tanımlandı.
+        return YasGrubu::Yetiskin;
     }
 }

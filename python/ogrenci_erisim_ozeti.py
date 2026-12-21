@@ -38,6 +38,7 @@ import warnings
 import pandas as pd
 
 from db import get_connection, get_engine
+from kosum import kosum
 
 warnings.filterwarnings('ignore')
 
@@ -194,4 +195,7 @@ def main(yil=2024, donem=2, bugun=None):
 
 
 if __name__ == "__main__":
-    main()
+    # Koşum kaydı (2026-12-20): gece hattının sessizce durup durmadığını `kosum_gecmisi`
+    # tablosundan görebilmek için. İş mantığına DOKUNMUYOR — yalnızca main()'i sarıyor.
+    with kosum("ogrenci_erisim_ozeti"):
+        main()

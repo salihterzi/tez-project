@@ -3,14 +3,51 @@ monolog:
         - deprecation # Deprecations are logged in the dedicated "deprecation" channel when it exists
         - tetikleyici # Günlük etkileşim tetikleyicileri (T1-T4) — bkz. EvaluateDailyTriggersCommand
 
+# 2026-12-20: dev.log 2,4 GB'a (3.163.411 satır) çıktı ve disk %94 doluydu. Komutları
+# yavaşlatan bu şişme projede İKİNCİ KEZ yaşandı (öncekinde 4,9 GB'a çıkmıştı).
+#
+# ÖLÇÜLDÜ, TAHMİN EDİLMEDİ — son 200.000 satırın kanal dağılımı:
+#   tetikleyici INFO  145.498  (%73)   ← asıl sebep
+#   doctrine DEBUG     51.079  (%26)
+#   diğer hepsi         ~3.400 (%1)
+# Yani suçlu Doctrine değil, gece değerlendirmesinin KENDİ INFO kaydı: 53.431 öğrenci
+# için koşum başına ~145k satır.
+#
+# ÇÖZÜM — hacimli iki kanal kendi DÖNDÜRÜLEN dosyasına ayrıldı:
+#   - Kayıtlar KAYBOLMUYOR, yalnızca ayrı dosyada ve günlük döndürülüyor.
+#   - `tetikleyici` ayrı tutulmak ZATEN istenen şeydi: kanal bu yüzden tanımlı
+#     ({@see \App\Command\EvaluateDailyTriggersCommand}) ama kendi hedefi yoktu.
+#   - `main` artık yalnızca uygulama olaylarını taşıyor ve okunabilir boyutta kalıyor.
+#
+# `max_files` GÜNLÜK dosya sayısıdır, boyut tavanı DEĞİL. Günlük hacme göre seçildi:
+# tetikleyici ~100-200 MB/gün → 7 gün; doctrine hata ayıklama dışında gereksiz → 3 gün.
+#
+# `kanal/` ALT DİZİNİ (2026-12-20, kurulumda bulundu): handler'ın dosyası önce
+# `var/log/tetikleyici.log` idi ve `rotating_file` onu `tetikleyici-2026-12-20.log`
+# yapıyor — var olan `tetikleyici-cron.log` (cron stdout yönlendirmesi, BAŞKA bir iş)
+# ile `tetikleyici-*.log` glob'unda ÇAKIŞIYORDU. Operatör ikisini karıştırabilirdi.
+# Monolog kanal logları artık ayrı dizinde; cron logları kökte kalıyor.
 when@dev:
     monolog:
         handlers:
             main:
-                type: stream
+                type: rotating_file
+                max_files: 14
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
                 level: debug
-                channels: ["!event"]
+                channels: ["!event", "!doctrine", "!tetikleyici"]
+            tetikleyici:
+                type: rotating_file
+                max_files: 7
+                path: "%kernel.logs_dir%/kanal/tetikleyici.log"
+                level: debug
+                channels: [tetikleyici]
+            doctrine:
+                type: rotating_file
+                max_files: 3
+                path: "%kernel.logs_dir%/kanal/doctrine.log"
+                level: debug
+                channels: [doctrine]
             console:
                 type: console
                 process_psr_3_messages: false
@@ -26,7 +63,10 @@ when@test:
                 excluded_http_codes: [404, 405]
                 channels: ["!event"]
             nested:
-                type: stream
+                # 2026-12-20: `stream` yerine `rotating_file` — test.log da sınırsız
+                # büyüyordu (dönem simülasyonu 97 günü koşturuyor).
+                type: rotating_file
+                max_files: 3
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
                 level: debug
 

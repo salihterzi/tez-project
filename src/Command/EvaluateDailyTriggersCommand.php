@@ -764,13 +764,19 @@ class EvaluateDailyTriggersCommand extends Command
      * 2026-11-03: `cinsiyet` artık persona hesabına girmiyor (bkz. {@see PersonaResolver}
      * docblock'u). Dizi şeklinde alan duruyor — sorgu değişmedi, yalnızca kullanılmıyor.
      *
-     * @param array{ad: ?string, soyad: ?string, telefonNumarasi: ?string, cinsiyet: string, dogumTarihi: string} $ogrenci
+     * 2026-12-19: `yas` ÖNCELİKLİ girdi oldu, `dogumTarihi` nullable. `new DateTimeImmutable()`
+     * doğrudan çağrılamaz — `dogum_tarihi` NULL olan satırda TypeError verirdi (kaynak
+     * çıkarımı doğum tarihi vermiyor, bkz. Version20261219140000).
+     *
+     * @param array{ad: ?string, soyad: ?string, telefonNumarasi: ?string, cinsiyet: string, dogumTarihi: ?string, yas: ?int} $ogrenci
      */
     private function personaHesapla(array $ogrenci): Persona
     {
-        return $this->personaResolver->resolveFromAlanlar(
-            new \DateTimeImmutable($ogrenci['dogumTarihi']),
-        );
+        $dogumTarihi = null !== ($ogrenci['dogumTarihi'] ?? null)
+            ? new \DateTimeImmutable($ogrenci['dogumTarihi'])
+            : null;
+
+        return $this->personaResolver->resolveFromAlanlar($ogrenci['yas'] ?? null, $dogumTarihi);
     }
 
     /**

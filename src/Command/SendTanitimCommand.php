@@ -112,7 +112,7 @@ class SendTanitimCommand extends Command
         $io->definitionList(
             ['Öğrenci' => sprintf('%d — %s', $ogrenciNo, $ad)],
             ['Telefon' => $telefon],
-            ['Yaş' => $ogrenci->getYas()],
+            ['Yaş' => $ogrenci->etkinYas()],
             ['Persona' => $persona->value],
             ['Şablon' => $sablonAdi],
             ['Beyan edilen gün' => $haftalikGun->value],

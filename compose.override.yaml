@@ -42,3 +42,111 @@ services:
     depends_on:
       database:
         condition: service_healthy
+
+  # --- MSSQL ham veri sahanlığı (2026-12-19) --------------------------------
+  #
+  # NİYE VAR: e-kampüs erişim/sınav/künye verisi uzak bir MSSQL sunucusundan
+  # linked server ile BU konteynere aktarılıyor; oradan `app:import-mssql`
+  # komutuyla kendi MySQL'imize geçiyor. Proje MySQL'de KALIYOR — bu konteyner
+  # yalnızca HAM SAHANLIK, ikinci bir hakikat kaynağı DEĞİL.
+  #
+  # PROFİL ENGELİ KALDIRILDI (2026-12-20, kullanıcı kararı): önce `profiles: [veri]`
+  # ile gizliydiler, çünkü SQL Server emülasyon altında ağır. Ama aktarım dev'de de
+  # düzenli test edilecek ve her seferinde `--profile veri` yazmak sürtünme yaratıyordu —
+  # unutulduğunda servisler SESSİZCE eksik kalkıyor, hata da vermiyordu.
+  # KABUL EDİLEN BEDEL: `docker compose up` artık SQL Server'ı da kaldırıyor
+  # (~2 GB bellek, emülasyon CPU yükü) ve `--wait` onun sağlıklı olmasını beklediği için
+  # açılış 1-2 dakika uzuyor (healthcheck `start_period: 120s`).
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    # Apple Silicon: SQL Server imajı YALNIZCA amd64. Emülasyon (Rosetta/qemu)
+    # altında koşar — yavaş ama çalışır. Azure SQL Edge tek arm64 seçenekti ve
+    # Microsoft tarafından kullanımdan kaldırıldı.
+    platform: linux/amd64
+    # `unless-stopped` DEĞİL (2026-12-19, çalıştırarak bulundu): emülasyon altında
+    # sqlservr başlayamadığında konteyner sonsuz restart döngüsüne giriyor ve CPU
+    # yakıyor; hata da log gürültüsünde kayboluyor. Sahanlık bir araç, ayakta
+    # kalması şart olan bir servis değil — düşerse GÖRÜNMESİ gerekiyor.
+    restart: "no"
+    environment:
+      ACCEPT_EULA: "Y"
+      # Developer sürümü ücretsiz ve Enterprise ile aynı özelliklere sahip
+      # (üretimde kullanılamaz — bizim kullanımımız zaten yerel sahanlık).
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Sahanlik!2026Degistir}
+      # SQL Server 2 GB ALTINDA BAŞLAMAZ. Emülasyon altında varsayılan agresif
+      # bellek kullanımı Docker Desktop'ı boğuyor; tavan konuyor.
+      MSSQL_MEMORY_LIMIT_MB: ${MSSQL_MEMORY_LIMIT_MB:-2048}
+      TZ: ${TZ:-Europe/Istanbul}
+    ports:
+      # `127.0.0.1:` ÖNEKİ ZORUNLU — compose.prod.yaml'daki MySQL yorumunun aynı
+      # gerekçesi: önek olmadan Docker portu 0.0.0.0'a bağlar ve kuralı iptables'ın
+      # DOCKER zincirine yazar, güvenlik duvarı kapalı görünse bile dışarı açılır.
+      # Bu konteyner 53 bin öğrencinin ham kişisel verisini tutacak (KVKK).
+      # 1434 seçildi: 1433 ana makinede bir SQL Server varsa çakışır (MySQL'in
+      # 3307'ye alınmasının aynı gerekçesi).
+      - "127.0.0.1:${MSSQL_PORT:-1434}:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    healthcheck:
+      # `aktarim` servisi buna bağlı (`service_healthy`). SQL Server portu hazır
+      # olmadan ÖNCE dinlemeye başlıyor, bu yüzden TCP kontrolü YETMEZ; gerçek bir
+      # sorgu koşturulur. `-C` kendi imzalı sertifikaya güvenir (tools18'de şart).
+      #
+      # 2026-12-21: önce `/opt/mssql-tools/bin/sqlcmd` (eski yol) yedeği de vardı —
+      # imajda ÖYLE BİR DİZİN YOK (doğrulandı), yani o dal hiç çalışmıyordu. Ayrıca
+      # blok-liste + katlanmış skaler biçimi PhpStorm'un compose şemasını
+      # "Single value is expected" diye uyarıyordu; satır-içi dizi kanonik biçim.
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\""]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      # Emülasyon altında ilk açılış 1-2 dakika sürebiliyor.
+      start_period: 120s
+
+  # Aktarım aracı: MSSQL sahanlığını okuyup MySQL'e yazan betikleri koşturur.
+  #
+  # AYRI SERVİS, `python`a eklenmedi (2026-12-19): `python` servisi prod'a da
+  # gidiyor ve gece veri hattını koşturuyor. Onun imaj hedefini dev'de
+  # değiştirmek, `tez-proje-python` etiketini iki hedefin paylaşması demekti —
+  # bu projede php ve nginx'te TAM OLARAK bu iki kesintiye yol açtı
+  # (bkz. compose.prod.yaml yorumları). Ayrı ad = ayrı etiket = tuzak yok.
+  aktarim:
+    image: ${IMAGES_PREFIX:-}tez-proje-aktarim
+    build:
+      context: .
+      target: python_mssql
+    environment:
+      # Hedef: kendi MySQL'imiz (python servisiyle birebir aynı kimlikler).
+      MYSQL_HOST: database
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-whatsapp_messenger}
+      MYSQL_USER: ${MYSQL_USER:-app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-ChangeMe}
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:-ChangeMe}@database:3306/${MYSQL_DATABASE:-whatsapp_messenger}
+      # Kaynak: yerel sahanlık konteyneri.
+      MSSQL_HOST: mssql
+      MSSQL_PORT: 1433
+      MSSQL_USER: sa
+      MSSQL_PASSWORD: ${MSSQL_SA_PASSWORD:-Sahanlik!2026Degistir}
+      MSSQL_DATABASE: ${MSSQL_DATABASE:-kym_db}
+      TZ: ${TZ:-Europe/Istanbul}
+    env_file:
+      # Uzak sunucu kimlikleri. DOSYA VAR OLMALI (boş olsa bile): compose
+      # v2.20.2 `required: false` desteklemiyor. Şablon: deploy/veri.env.example
+      - deploy/veri.env
+    volumes:
+      - ./python:/app
+    # Cron ÇALIŞTIRILMAZ — bu bir araç, servis değil. Konteyner
+    # `docker compose exec aktarim ...` için ayakta bekler. `python_mssql`
+    # hedefi `python_base`den türemediği için ENTRYPOINT de miras alınmıyor;
+    # komut doğrudan koşar (cron.env yazan entrypoint burada gereksiz).
+    command: ["sleep", "infinity"]
+    depends_on:
+      database:
+        condition: service_healthy
+      mssql:
+        condition: service_healthy
+
+volumes:
+  mssql_data:

@@ -30,6 +30,7 @@
 # Prod ortam dosyaları — sunucuda durur, parola/token içerir (şablonlar commit'li)
 /deploy/prod.env
 /deploy/app-secrets.env
+/deploy/veri.env
 
 # Veritabanı yedekleri (make prod-yedek)
 /yedek/

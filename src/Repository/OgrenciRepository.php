@@ -60,7 +60,7 @@ class OgrenciRepository extends ServiceEntityRepository
      *
      * @param int[] $ogrenciNolar
      *
-     * @return array<int, array{ad: ?string, soyad: ?string, telefonNumarasi: ?string, cinsiyet: string, dogumTarihi: string}>
+     * @return array<int, array{ad: ?string, soyad: ?string, telefonNumarasi: ?string, cinsiyet: string, dogumTarihi: ?string, yas: ?int}>
      */
     public function findIndexedByOgrenciNolar(array $ogrenciNolar): array
     {
@@ -74,7 +74,7 @@ class OgrenciRepository extends ServiceEntityRepository
         foreach (array_chunk($ogrenciNolar, self::TOPLU_ISLEM_PARCA_BOYUTU) as $parca) {
             $yerTutucular = implode(', ', array_fill(0, count($parca), '?'));
             $rows = $connection->fetchAllAssociative(
-                "SELECT ogrenci_no, ad, soyad, telefon_numarasi, cinsiyet, dogum_tarihi FROM ogrenci WHERE ogrenci_no IN ({$yerTutucular})",
+                "SELECT ogrenci_no, ad, soyad, telefon_numarasi, cinsiyet, dogum_tarihi, yas FROM ogrenci WHERE ogrenci_no IN ({$yerTutucular})",
                 $parca,
             );
 
@@ -85,6 +85,8 @@ class OgrenciRepository extends ServiceEntityRepository
                     'telefonNumarasi' => $row['telefon_numarasi'],
                     'cinsiyet' => $row['cinsiyet'],
                     'dogumTarihi' => $row['dogum_tarihi'],
+                    // 2026-12-19: persona artık ÖNCE buna bakıyor (bkz. PersonaResolver).
+                    'yas' => null !== $row['yas'] ? (int) $row['yas'] : null,
                 ];
             }
         }

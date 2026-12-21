@@ -46,14 +46,14 @@ class SinavSonucu
     /**
      * 0-100 arası puan.
      */
-    #[ORM\Column(type: 'smallint')]
-    private int $puan;
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $puan = null;
 
     /**
      * Sınava harcanan süre, saniye cinsinden.
      */
-    #[ORM\Column]
-    private int $sure;
+    #[ORM\Column(nullable: true)]
+    private ?int $sure = null;
 
     /**
      * Sınav kapsamına giren ünite numaraları, örn. [1, 2, 3].
@@ -73,17 +73,17 @@ class SinavSonucu
     /**
      * Boş bırakılan soru sayısı.
      */
-    #[ORM\Column(type: 'smallint')]
-    private int $bos;
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $bos = null;
 
-    #[ORM\Column(type: 'smallint')]
-    private int $dogru;
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $dogru = null;
 
-    #[ORM\Column(type: 'smallint')]
-    private int $yanlis;
+    #[ORM\Column(type: 'smallint', nullable: true)]
+    private ?int $yanlis = null;
 
-    #[ORM\Column(name: 'soru_sayisi', type: 'smallint')]
-    private int $soruSayisi;
+    #[ORM\Column(name: 'soru_sayisi', type: 'smallint', nullable: true)]
+    private ?int $soruSayisi = null;
 
     #[ORM\Column(name: 'islem_zamani', type: 'datetime_immutable')]
     private \DateTimeImmutable $islemZamani;
@@ -96,13 +96,13 @@ class SinavSonucu
         string $dersKodu,
         int $yil,
         int $donem,
-        int $puan,
-        int $sure,
+        ?int $puan,
+        ?int $sure,
         array $uniteler,
-        int $bos,
-        int $dogru,
-        int $yanlis,
-        int $soruSayisi,
+        ?int $bos,
+        ?int $dogru,
+        ?int $yanlis,
+        ?int $soruSayisi,
         \DateTimeImmutable $islemZamani,
     ) {
         $this->ogrenciNo = $ogrenciNo;
@@ -144,12 +144,12 @@ class SinavSonucu
         return $this->donem;
     }
 
-    public function getPuan(): int
+    public function getPuan(): ?int
     {
         return $this->puan;
     }
 
-    public function getSure(): int
+    public function getSure(): ?int
     {
         return $this->sure;
     }
@@ -162,22 +162,22 @@ class SinavSonucu
         return $this->uniteler;
     }
 
-    public function getBos(): int
+    public function getBos(): ?int
     {
         return $this->bos;
     }
 
-    public function getDogru(): int
+    public function getDogru(): ?int
     {
         return $this->dogru;
     }
 
-    public function getYanlis(): int
+    public function getYanlis(): ?int
     {
         return $this->yanlis;
     }
 
-    public function getSoruSayisi(): int
+    public function getSoruSayisi(): ?int
     {
         return $this->soruSayisi;
     }
