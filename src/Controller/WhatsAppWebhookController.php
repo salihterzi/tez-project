@@ -10,6 +10,8 @@ use App\Enum\CikisOnayi;
 use App\Enum\FlowStep;
 use App\Enum\MesajCikisiKaynagi;
 use App\Enum\ScheduledMessageKind;
+use App\Enum\SessizlikKaynagi;
+use App\Enum\WeeklyHoursKaynagi;
 use App\Enum\WeeklyHoursAvailable;
 use App\Enum\WhatsAppTemplate;
 use App\Repository\OgrenciRepository;
@@ -727,7 +729,7 @@ class WhatsAppWebhookController extends AbstractController
             return;
         }
 
-        $profil->setWeeklyHoursAvailable($yeniDeger);
+        $profil->setWeeklyHoursAvailable($yeniDeger, WeeklyHoursKaynagi::Rakam, $this->saat->now());
         // 2026-10-30 (kullanıcı kararı): oturumun tercih hakkı burada tükenir -- aynı oturumda
         // gelen ikinci sayı ayarı DEĞİŞTİRMEZ, bildirim dalına düşer. "Önce gönder sonra kaydet"
         // kuralı gereği bayrak da ancak onay mesajı GERÇEKTEN gittikten sonra yanar: gönderim
@@ -781,7 +783,7 @@ class WhatsAppWebhookController extends AbstractController
             return;
         }
 
-        $profil->setSilenceUntil(null);
+        $profil->setSilenceUntil(null, null);
         // Mutlak sessizlik de kalkar (2026-11-26). Yoksa `silence_until` temizlenmiş ama
         // muhafız hâlâ açık kalır ve öğrenci bu onaydan sonra bir daha hiçbir yanıt alamaz —
         // "kaldığımız yerden devam ederiz" sözü tutulmazdı.
@@ -940,7 +942,7 @@ class WhatsAppWebhookController extends AbstractController
         // sessizlik muhafızı yüzünden hiç buraya gelmese de — mantıksal olarak "hâlâ onay
         // bekliyor" görünürdü.
         $profil->setCikisOnayiBekleniyorAt(null);
-        $profil->setSilenceUntil($simdi->modify(sprintf('+%d days', EngagementFlowService::SESSIZLIK_SURESIZ_GUN)));
+        $profil->setSilenceUntil($simdi->modify(sprintf('+%d days', EngagementFlowService::SESSIZLIK_SURESIZ_GUN)), SessizlikKaynagi::SerbestCikis);
         // Bekleyen akış kapatılır: öğrenci ayrılıyor, yarım kalmış bir senaryoyu askıda
         // tutmanın anlamı yok. Boştaki çıkışta zaten `null`, yani etkisiz. Akış içinden
         // gelen çıkışta ise gerekli — aksi halde `serbest` bir çıkıştan "Merhaba" ile dönen

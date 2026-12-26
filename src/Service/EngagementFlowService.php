@@ -12,9 +12,11 @@ use App\Enum\MotivasyonResponse;
 use App\Enum\Persona;
 use App\Enum\Phase;
 use App\Enum\PreferredStudyTime;
+use App\Enum\SessizlikKaynagi;
 use App\Enum\StudentState;
 use App\Enum\T1Response;
 use App\Enum\WeeklyHoursAvailable;
+use App\Enum\WeeklyHoursKaynagi;
 use App\Enum\WhatsAppTemplate;
 use App\Enum\ZamanDonusSuresi;
 use App\Enum\ZamanResponse;
@@ -181,7 +183,7 @@ class EngagementFlowService
 
     private function zamanHaftadaBirSecildi(StudentProfile $profile, Persona $persona): FlowOutcome
     {
-        $profile->setWeeklyHoursAvailable(WeeklyHoursAvailable::BirGun);
+        $profile->setWeeklyHoursAvailable(WeeklyHoursAvailable::BirGun, WeeklyHoursKaynagi::Buton);
         $profile->setPendingFlowStep(FlowStep::ZamanGunSaatiBekleniyor);
 
         return new FlowOutcome(EngagementFlowMessages::zamanSaatSorusu($persona), FlowStep::ZamanGunSaatiBekleniyor, WhatsAppTemplate::ZamanSaatSorusu);
@@ -228,7 +230,7 @@ class EngagementFlowService
             ZamanDonusSuresi::MesajGonderilmesin => self::SESSIZLIK_SURESIZ_GUN,
         };
 
-        $profile->setSilenceUntil($now->modify(sprintf('+%d days', $gun)));
+        $profile->setSilenceUntil($now->modify(sprintf('+%d days', $gun)), SessizlikKaynagi::ZamanDali);
         $profile->setCurrentState(StudentState::AraVermis);
         $profile->setPendingFlowStep(null);
 
@@ -343,7 +345,7 @@ class EngagementFlowService
 
     private function hatirlatma72SaatSonraErtelendi(StudentProfile $profile, \DateTimeImmutable $simdi, int $gun, Persona $persona): FlowOutcome
     {
-        $profile->setSilenceUntil($simdi->modify(sprintf('+%d days', $gun)));
+        $profile->setSilenceUntil($simdi->modify(sprintf('+%d days', $gun)), SessizlikKaynagi::Hatirlatma72);
         $profile->setCurrentState(StudentState::AraVermis);
 
         // 2026-11-26: süresiz dal kendi metnini alıyor — bkz. self::zamanDonusSuresiYanitiIsle()

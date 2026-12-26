@@ -5,6 +5,7 @@ namespace App\Tests\Webhook;
 use App\Entity\StudentProfile;
 use App\Enum\Persona;
 use App\Enum\WeeklyHoursAvailable;
+use App\Enum\WeeklyHoursKaynagi;
 use App\Repository\StudentProfileRepository;
 use App\Service\EngagementFlowMessages;
 use App\Service\WhatsAppClient;
@@ -159,6 +160,41 @@ final class TanitimYanitiTest extends WebTestCase
             EngagementFlowMessages::gunSayisiGuncellendi(WeeklyHoursAvailable::UcGun, Persona::GencYakinlik),
             $this->casus->sonMetin(),
         );
+
+        // 2026-12-26 (jüri oturumu 01, S2): doz düşürme sinyali bu iki alana dayanıyor —
+        // kaynak yazılmazsa öğrencinin kendi hamlesi, anket import'unun 53 binlik toplu
+        // yazımından ayrıştırılamaz; damga yazılmazsa "dönemin kaçıncı haftasında düşürdü"
+        // sorusu cevaplanamaz. İkisi de setter'ın İÇİNDE atılıyor, yani sessizce kaybolabilir.
+        self::assertSame(WeeklyHoursKaynagi::Rakam, $this->profil()->getWeeklyHoursKaynagi());
+        self::assertNotNull($this->profil()->getWeeklyHoursSetAt(), 'Doz değişiminin damgası yazılmalı');
+    }
+
+    /**
+     * Aynı değer yeniden yazıldığında damga TAZELENMEMELİ: anket import'u her koşumda 53
+     * binden fazla satıra aynı değeri yazıyor; koşulsuz damga seriyi içe aktarım tarihine
+     * kaydırır ve hafta hafta karşılaştırmayı imkânsız kılar.
+     */
+    public function testAyniDegerYenidenYazilirsaDamgaTazelenmez(): void
+    {
+        $this->tanitimBaglamiAc();
+        $this->mesajGonder('3');
+
+        $ilkDamga = $this->profil()->getWeeklyHoursSetAt();
+        self::assertNotNull($ilkDamga);
+
+        $this->profil()->setWeeklyHoursAvailable(
+            WeeklyHoursAvailable::UcGun,
+            WeeklyHoursKaynagi::Anket,
+            new \DateTimeImmutable('+10 days'),
+        );
+
+        // Nesne kimliği DEĞİL değer karşılaştırılıyor: profil yeniden hidrat edildiğinde
+        // damga aynı anı taşıyan FARKLI bir DateTimeImmutable nesnesi olur.
+        self::assertSame(
+            $ilkDamga->format(\DateTimeInterface::ATOM),
+            $this->profil()->getWeeklyHoursSetAt()?->format(\DateTimeInterface::ATOM),
+        );
+        self::assertSame(WeeklyHoursKaynagi::Rakam, $this->profil()->getWeeklyHoursKaynagi());
     }
 
     // --- yardımcılar --------------------------------------------------------------------

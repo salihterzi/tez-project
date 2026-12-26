@@ -7,6 +7,7 @@ use App\Enum\EnrollmentMotivation;
 use App\Enum\PreferredStudyTime;
 use App\Enum\SocialComparisonOptin;
 use App\Enum\WeeklyHoursAvailable;
+use App\Enum\WeeklyHoursKaynagi;
 use App\Repository\OgrenciRepository;
 use App\Repository\StudentProfileRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -186,7 +187,7 @@ class ImportYbsAnketiCommand extends Command
 
             $weeklyHours = WeeklyHoursAvailable::tryFrom($this->toStr($row['weeklyHoursAvailable']));
             if (null !== $weeklyHours) {
-                $profil->setWeeklyHoursAvailable($weeklyHours);
+                $profil->setWeeklyHoursAvailable($weeklyHours, WeeklyHoursKaynagi::Anket);
             } elseif ('' !== $this->toStr($row['weeklyHoursAvailable'])) {
                 ++$alanUyarilari['weeklyHoursAvailable'];
             }
