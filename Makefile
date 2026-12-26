@@ -2,7 +2,7 @@ DC = docker compose
 PHP = $(DC) exec php
 
 .DEFAULT_GOAL := help
-.PHONY: help build up down restart logs sh console composer test cache-clear migrate veri-up veri-down veri-sh veri-test veri-sql veri-sil veri-sema veri-gece veri-cron-baslat veri-log durum-kosum veri-tazelik
+.PHONY: help build up down restart logs sh console composer test cache-clear migrate veri-up veri-down veri-sh veri-test veri-sql veri-sil veri-sema veri-gece veri-cron-baslat veri-log durum-kosum veri-tazelik olcum olcum-rapor olcum-metin denetim lint-all senaryolar
 
 help: ## Komut listesi
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -163,6 +163,24 @@ senaryolar: ## Senaryo süitlerini koştur (S3-S6)
 
 olcum-metin: ## Metin kodlama ölçümünü yeniden üret (TABLO A-D)
 	python3 python/metin_kodlama.py
+
+# --- Dönem içi ölçüm (2026-12-27, jüri oturumu 01) -------------------------
+# php BİLEREK kaldırılmıyor: entrypoint'i `crond -b` başlatıyor ve 15 dakikalık
+# dispatcher kuyrukta zamanı gelmiş ne varsa GÖNDERİR. Ölçüm betikleri yalnızca
+# okuduğu için php'ye ihtiyaç yok (2026-12-26'da daemon uyanınca bu yaşandı).
+olcum: ## Ölçüm betiklerini koştur + olcum/hafta-NN raporunu üret (ör: c='--hafta 2')
+	$(DC) up -d database python
+	$(DC) exec -T python python ogrenci_haftalik_yuk.py $(c)
+	$(DC) exec -T python python haftalik_yanit_orani.py $(c)
+	$(DC) exec -T python python destek_talebi_orani.py $(c)
+	$(DC) exec -T python python doz_degisikligi_raporu.py $(c)
+	$(DC) exec -T python python olcum_raporu.py $(c)
+	@echo
+	@echo "Rapor: olcum/ — COMMIT EDİLMELİ (untracked dosyalar kayboluyor)."
+
+olcum-rapor: ## Yalnızca raporu yeniden derle (betikleri koşturmadan)
+	$(DC) up -d database python
+	$(DC) exec -T python python olcum_raporu.py $(c)
 
 # --- Prod (2026-11-23) -----------------------------------------------------
 # DC_PROD compose.override.yaml'ı BİLİNÇLİ olarak dışarıda bırakır. Çıplak

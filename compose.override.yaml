@@ -22,8 +22,17 @@ services:
   python:
     build:
       target: python_base
+    environment:
+      # Ölçüm raporlarının yazılacağı dizin (2026-12-27). `./python:/app` mount'u yalnızca
+      # python dizinini kapsadığı için betikler proje köküne ULAŞAMAZ; rapor bu değişken
+      # olmadan konteynerin kök dizinine yazılır ve konteyner silinince KAYBOLUR.
+      OLCUM_RAPOR_DIZINI: /olcum
     volumes:
       - ./python:/app
+      # Tracked `olcum/` dizini: rapor ana makinede birikmeli, tez tablosu oradan alınıyor.
+      # Nested mount (/app/olcum) BİLEREK kullanılmıyor — Docker mountpoint'i host'taki
+      # ./python altında oluşturup orada boş bir dizin bırakırdı.
+      - ./olcum:/olcum
 
   database:
     ports:
