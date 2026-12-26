@@ -221,6 +221,7 @@ final class DonemSimulasyonuTest extends WebTestCase
         $this->conn->executeStatement('DELETE FROM scheduled_message');
         $this->conn->executeStatement('DELETE FROM sent_message_log');
         $this->conn->executeStatement('DELETE FROM oturum_mesaji');
+        $this->conn->executeStatement('DELETE FROM profil_degisiklik_gecmisi');
         $this->conn->executeStatement("DELETE FROM islenen_webhook_mesaji WHERE wamid LIKE 'wamid.test.sim.%'");
         $this->cikisDenendi = [];
         $this->sonDurum = [];

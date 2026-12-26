@@ -23,6 +23,7 @@ use App\Service\EngagementFlowService;
 use App\Service\MessageFrequencyPolicy;
 use App\Service\MessageGeneratorService;
 use App\Service\OturumMesajLoglayici;
+use App\Service\ProfilDegisiklikGecmisi;
 use App\Service\PersonaResolver;
 use App\Service\WebhookMesajTekrarKorumasi;
 use App\Service\WebhookYanitRouter;
@@ -77,6 +78,7 @@ class WhatsAppWebhookController extends AbstractController
         private readonly WebhookYanitRouter $kararAgaciRouter,
         private readonly WebhookMesajTekrarKorumasi $tekrarKorumasi,
         private readonly OturumMesajLoglayici $oturumMesajlari,
+        private readonly ProfilDegisiklikGecmisi $profilDegisiklikGecmisi,
         // "Şimdi" tek kaynaktan (2026-12-10) — dönem simülasyonu zamanı dışarıdan verebilsin
         // diye. Üretimde {@see \App\Service\Saat} gerçek zamanı döner, davranış değişmez.
         private readonly ClockInterface $saat,
@@ -523,6 +525,11 @@ class WhatsAppWebhookController extends AbstractController
 
         $persona = $this->personaResolver->resolve($ogrenci);
         $oncekiAdim = $profil->getPendingFlowStep();
+        // Geçmiş kaydı için flush ÖNCESİ anlık görüntü (2026-12-26, jüri oturumu 01): router
+        // mutasyonu hemen in-memory uyguluyor, bu yüzden eski değer çağrıdan ÖNCE alınmalı.
+        // Yazma ise flush'tan SONRA — bkz. ProfilDegisiklikGecmisi docblock'u.
+        $oncekiDoz = $profil->getWeeklyHoursAvailable();
+        $oncekiSessizlik = $profil->getSilenceUntil();
         $sonuc = $this->kararAgaciRouter->yanitiIsle($profil, $text, $persona, $simdi);
 
         if (null === $sonuc) {
@@ -584,6 +591,30 @@ class WhatsAppWebhookController extends AbstractController
         $profil->gunlukMesajiKaydet($simdi);
         $this->studentProfileRepository->getEntityManager()->flush();
         $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $sonuc->message, $wamid, $simdi);
+
+        // Doz/sessizlik değişimi geçmişe YALNIZCA burada, flush ve gönderim başarılı olduktan
+        // sonra yazılır. Dal bağlamını FlowOutcome taşıyor; dal bu alanı doldurmadıysa (ör.
+        // zorluk/motivasyon dalları) zaten değişim de yoktur ve kaynak null olduğu için
+        // yazılmaz.
+        if (null !== $sonuc->dozKaynagi) {
+            $this->profilDegisiklikGecmisi->dozKaydet(
+                $ogrenci->getOgrenciNo(),
+                $oncekiDoz,
+                $profil->getWeeklyHoursAvailable(),
+                $sonuc->dozKaynagi,
+                $simdi,
+            );
+        }
+
+        if (null !== $sonuc->sessizlikKaynagi) {
+            $this->profilDegisiklikGecmisi->sessizlikKaydet(
+                $ogrenci->getOgrenciNo(),
+                $oncekiSessizlik,
+                $profil->getSilenceUntil(),
+                $sonuc->sessizlikKaynagi,
+                $simdi,
+            );
+        }
 
         $this->logger->info('Karar ağacı: yanıt yönlendirildi ve takip mesajı gerçekten gönderildi (şablonsuz, session mesajı).', [
             'ogrenciNo' => $ogrenci->getOgrenciNo(),
@@ -729,7 +760,8 @@ class WhatsAppWebhookController extends AbstractController
             return;
         }
 
-        $profil->setWeeklyHoursAvailable($yeniDeger, WeeklyHoursKaynagi::Rakam, $this->saat->now());
+        $oncekiDoz = $profil->getWeeklyHoursAvailable();
+        $profil->setWeeklyHoursAvailable($yeniDeger);
         // 2026-10-30 (kullanıcı kararı): oturumun tercih hakkı burada tükenir -- aynı oturumda
         // gelen ikinci sayı ayarı DEĞİŞTİRMEZ, bildirim dalına düşer. "Önce gönder sonra kaydet"
         // kuralı gereği bayrak da ancak onay mesajı GERÇEKTEN gittikten sonra yanar: gönderim
@@ -737,6 +769,13 @@ class WhatsAppWebhookController extends AbstractController
         $profil->sayiYazildiginiKaydet();
         $this->studentProfileRepository->getEntityManager()->flush();
         $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $this->saat->now());
+        $this->profilDegisiklikGecmisi->dozKaydet(
+            $ogrenci->getOgrenciNo(),
+            $oncekiDoz,
+            $yeniDeger,
+            WeeklyHoursKaynagi::Rakam,
+            $this->saat->now(),
+        );
 
         $this->logger->info('Karar ağacı: öğrenci haftalık gün sayısını kendi isteğiyle güncelledi (oturumda bir kez).', [
             'ogrenciNo' => $ogrenci->getOgrenciNo(),
@@ -783,7 +822,8 @@ class WhatsAppWebhookController extends AbstractController
             return;
         }
 
-        $profil->setSilenceUntil(null, null);
+        $oncekiSessizlik = $profil->getSilenceUntil();
+        $profil->setSilenceUntil(null);
         // Mutlak sessizlik de kalkar (2026-11-26). Yoksa `silence_until` temizlenmiş ama
         // muhafız hâlâ açık kalır ve öğrenci bu onaydan sonra bir daha hiçbir yanıt alamaz —
         // "kaldığımız yerden devam ederiz" sözü tutulmazdı.
@@ -791,6 +831,14 @@ class WhatsAppWebhookController extends AbstractController
         $profil->setMesajCikisiKaynagi(null);
         $this->studentProfileRepository->getEntityManager()->flush();
         $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $this->saat->now());
+        // Kaldırma da bir olaydır: kaynak null, `yeni_deger` null — satır "susturma kalktı" der.
+        $this->profilDegisiklikGecmisi->sessizlikKaydet(
+            $ogrenci->getOgrenciNo(),
+            $oncekiSessizlik,
+            null,
+            null,
+            $this->saat->now(),
+        );
 
         $this->logger->info('Karar ağacı: öğrenci "Merhaba" yazarak susturmayı kendi isteğiyle sonlandırdı.', [
             'ogrenciNo' => $ogrenci->getOgrenciNo(),
@@ -942,13 +990,26 @@ class WhatsAppWebhookController extends AbstractController
         // sessizlik muhafızı yüzünden hiç buraya gelmese de — mantıksal olarak "hâlâ onay
         // bekliyor" görünürdü.
         $profil->setCikisOnayiBekleniyorAt(null);
-        $profil->setSilenceUntil($simdi->modify(sprintf('+%d days', EngagementFlowService::SESSIZLIK_SURESIZ_GUN)), SessizlikKaynagi::SerbestCikis);
+        $oncekiSessizlik = $profil->getSilenceUntil();
+        $profil->setSilenceUntil($simdi->modify(sprintf('+%d days', EngagementFlowService::SESSIZLIK_SURESIZ_GUN)));
         // Bekleyen akış kapatılır: öğrenci ayrılıyor, yarım kalmış bir senaryoyu askıda
         // tutmanın anlamı yok. Boştaki çıkışta zaten `null`, yani etkisiz. Akış içinden
         // gelen çıkışta ise gerekli — aksi halde `serbest` bir çıkıştan "Merhaba" ile dönen
         // öğrenci, haftalar önce açılmış bayat bir adımla devam etmiş olurdu.
         $profil->setPendingFlowStep(null);
         $this->studentProfileRepository->getEntityManager()->flush();
+
+        // Geçmiş kaydı burada, flush'ın HEMEN ardında — gönderimden sonra DEĞİL. Bu dalda sıra
+        // bilinçli olarak terstir: aşağıdaki iki `return` dalı "çıkış YİNE DE kayıtlı" diyor,
+        // yani onay mesajı gitmese bile çıkış kalıcıdır. Yazımı gönderim sonrasına koymak,
+        // onayı gönderilememiş çıkışları seriden sessizce düşürürdü.
+        $this->profilDegisiklikGecmisi->sessizlikKaydet(
+            $ogrenci->getOgrenciNo(),
+            $oncekiSessizlik,
+            $profil->getSilenceUntil(),
+            SessizlikKaynagi::SerbestCikis,
+            $simdi,
+        );
 
         $persona = $this->personaResolver->resolve($ogrenci);
         // Metin KAYNAĞA göre seçiliyor ve bu zorunlu: `cikisKapanis` "Merhaba yazmanız

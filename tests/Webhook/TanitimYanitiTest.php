@@ -8,6 +8,7 @@ use App\Enum\WeeklyHoursAvailable;
 use App\Enum\WeeklyHoursKaynagi;
 use App\Repository\StudentProfileRepository;
 use App\Service\EngagementFlowMessages;
+use App\Service\ProfilDegisiklikGecmisi;
 use App\Service\WhatsAppClient;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -161,40 +162,58 @@ final class TanitimYanitiTest extends WebTestCase
             $this->casus->sonMetin(),
         );
 
-        // 2026-12-26 (jüri oturumu 01, S2): doz düşürme sinyali bu iki alana dayanıyor —
-        // kaynak yazılmazsa öğrencinin kendi hamlesi, anket import'unun 53 binlik toplu
-        // yazımından ayrıştırılamaz; damga yazılmazsa "dönemin kaçıncı haftasında düşürdü"
-        // sorusu cevaplanamaz. İkisi de setter'ın İÇİNDE atılıyor, yani sessizce kaybolabilir.
-        self::assertSame(WeeklyHoursKaynagi::Rakam, $this->profil()->getWeeklyHoursKaynagi());
-        self::assertNotNull($this->profil()->getWeeklyHoursSetAt(), 'Doz değişiminin damgası yazılmalı');
+        // 2026-12-26 (jüri oturumu 01, S2): doz düşürme sinyali `profil_degisiklik_gecmisi`'ne
+        // dayanıyor. Satır yazılmazsa olumsuz sonuç izleme protokolünün üç sinyalinden biri
+        // sessizce ölür — yazım flush sonrasına taşındığı için `php -l` bunu hiç görmez.
+        $olaylar = $this->dozOlaylari();
+        self::assertCount(1, $olaylar, 'doz değişimi tam olarak bir olay satırı yazmalı');
+        self::assertSame('weekly_hours_available', $olaylar[0]['alan']);
+        self::assertNull($olaylar[0]['eski_deger'], 'profil testte dozsuz açılıyor');
+        self::assertSame(WeeklyHoursAvailable::UcGun->value, $olaylar[0]['yeni_deger']);
+        self::assertSame('rakam', $olaylar[0]['kaynak']);
     }
 
     /**
-     * Aynı değer yeniden yazıldığında damga TAZELENMEMELİ: anket import'u her koşumda 53
-     * binden fazla satıra aynı değeri yazıyor; koşulsuz damga seriyi içe aktarım tarihine
-     * kaydırır ve hafta hafta karşılaştırmayı imkânsız kılar.
+     * Aynı değer yeniden yazıldığında İKİNCİ bir olay satırı OLUŞMAMALI: anket import'u her
+     * koşumda 53 binden fazla profile aynı değeri yazıyor, koşulsuz kayıt tabloyu her gece
+     * aynı satırlarla şişirirdi. Muhafız yazıcı servisin içinde, çağıranda değil.
      */
-    public function testAyniDegerYenidenYazilirsaDamgaTazelenmez(): void
+    public function testAyniDegerYenidenYazilirsaIkinciOlayYazilmaz(): void
+    {
+        $this->tanitimBaglamiAc();
+        $this->mesajGonder('3');
+        self::assertCount(1, $this->dozOlaylari());
+
+        static::getContainer()->get(ProfilDegisiklikGecmisi::class)->dozKaydet(
+            self::OGRENCI_NO,
+            WeeklyHoursAvailable::UcGun,
+            WeeklyHoursAvailable::UcGun,
+            WeeklyHoursKaynagi::Anket,
+            new \DateTimeImmutable(),
+        );
+
+        self::assertCount(1, $this->dozOlaylari(), 'değişmeyen değer için satır yazılmamalı');
+    }
+
+    /** Dozu DEĞİŞEN ikinci bir yazım ise seriye eklenmeli — "salınım" sorusu buna dayanıyor. */
+    public function testDozDegisirseIkinciOlayYazilir(): void
     {
         $this->tanitimBaglamiAc();
         $this->mesajGonder('3');
 
-        $ilkDamga = $this->profil()->getWeeklyHoursSetAt();
-        self::assertNotNull($ilkDamga);
-
-        $this->profil()->setWeeklyHoursAvailable(
+        static::getContainer()->get(ProfilDegisiklikGecmisi::class)->dozKaydet(
+            self::OGRENCI_NO,
             WeeklyHoursAvailable::UcGun,
-            WeeklyHoursKaynagi::Anket,
-            new \DateTimeImmutable('+10 days'),
+            WeeklyHoursAvailable::BirGun,
+            WeeklyHoursKaynagi::Buton,
+            new \DateTimeImmutable(),
         );
 
-        // Nesne kimliği DEĞİL değer karşılaştırılıyor: profil yeniden hidrat edildiğinde
-        // damga aynı anı taşıyan FARKLI bir DateTimeImmutable nesnesi olur.
-        self::assertSame(
-            $ilkDamga->format(\DateTimeInterface::ATOM),
-            $this->profil()->getWeeklyHoursSetAt()?->format(\DateTimeInterface::ATOM),
-        );
-        self::assertSame(WeeklyHoursKaynagi::Rakam, $this->profil()->getWeeklyHoursKaynagi());
+        $olaylar = $this->dozOlaylari();
+        self::assertCount(2, $olaylar);
+        self::assertSame(WeeklyHoursAvailable::UcGun->value, $olaylar[1]['eski_deger']);
+        self::assertSame(WeeklyHoursAvailable::BirGun->value, $olaylar[1]['yeni_deger']);
+        self::assertSame('buton', $olaylar[1]['kaynak']);
     }
 
     // --- yardımcılar --------------------------------------------------------------------
@@ -220,6 +239,20 @@ final class TanitimYanitiTest extends WebTestCase
         );
 
         self::assertResponseIsSuccessful('webhook her durumda 200 dönmeli (Meta retry yapmasın)');
+    }
+
+    /**
+     * `profil_degisiklik_gecmisi`'ndeki doz olayları, yazılma sırasıyla.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function dozOlaylari(): array
+    {
+        return $this->conn->fetchAllAssociative(
+            "SELECT alan, eski_deger, yeni_deger, kaynak FROM profil_degisiklik_gecmisi
+             WHERE student_id = ? AND alan = 'weekly_hours_available' ORDER BY id",
+            [self::OGRENCI_NO],
+        );
     }
 
     private function profil(): StudentProfile
@@ -273,6 +306,9 @@ final class TanitimYanitiTest extends WebTestCase
         // 26 Kasım'dan beri öksüz satır biriktiriyordu (3788 satır) — öğrenci silinip mesaj
         // geçmişi kalıyordu. Dev şemasında aynı sınıf kalıntı bugün temizlendi.
         $this->conn->executeStatement('DELETE FROM oturum_mesaji WHERE ogrenci_no = ?', [self::OGRENCI_NO]);
+        // 2026-12-26: doz/sessizlik olay tablosu da silinmeli — `oturum_mesaji`'nde unutulan
+        // aynı sınıf kalıntı (bkz. yukarıdaki not).
+        $this->conn->executeStatement('DELETE FROM profil_degisiklik_gecmisi WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM scheduled_message WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM student_profile WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM ogrenci WHERE ogrenci_no = ?', [self::OGRENCI_NO]);

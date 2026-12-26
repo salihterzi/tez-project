@@ -10,6 +10,7 @@ use App\Enum\WeeklyHoursAvailable;
 use App\Enum\WeeklyHoursKaynagi;
 use App\Repository\OgrenciRepository;
 use App\Repository\StudentProfileRepository;
+use App\Service\ProfilDegisiklikGecmisi;
 use Doctrine\ORM\EntityManagerInterface;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -90,6 +91,7 @@ class ImportYbsAnketiCommand extends Command
         private readonly OgrenciRepository $ogrenciRepository,
         private readonly StudentProfileRepository $studentProfileRepository,
         private readonly ClockInterface $saat,
+        private readonly ProfilDegisiklikGecmisi $profilDegisiklikGecmisi,
     ) {
         parent::__construct();
     }
@@ -158,6 +160,8 @@ class ImportYbsAnketiCommand extends Command
     {
         $islenen = 0;
         $bulunamadiSayisi = 0;
+        /** @var list<array{0: int, 1: ?WeeklyHoursAvailable, 2: WeeklyHoursAvailable}> */
+        $dozOlaylari = [];
         $alanUyarilari = [
             'studentTerm' => 0,
             'weeklyHoursAvailable' => 0,
@@ -187,7 +191,14 @@ class ImportYbsAnketiCommand extends Command
 
             $weeklyHours = WeeklyHoursAvailable::tryFrom($this->toStr($row['weeklyHoursAvailable']));
             if (null !== $weeklyHours) {
-                $profil->setWeeklyHoursAvailable($weeklyHours, WeeklyHoursKaynagi::Anket);
+                // Doz olayları HEMEN yazılmaz, flush'ı bekler (2026-12-26, jüri oturumu 01):
+                // bu komut toplu flush yapıyor ve flush düşerse profil değişmemiş olur —
+                // geçmişte olmamış bir değişim kalmasın diye olaylar kuyruğa alınıp flush'tan
+                // sonra boşaltılıyor. Değer gerçekten değişmediyse yazıcı servis zaten atlar,
+                // yani komutun her yeniden koşumu tabloyu şişirmez.
+                $oncekiDoz = $profil->getWeeklyHoursAvailable();
+                $profil->setWeeklyHoursAvailable($weeklyHours);
+                $dozOlaylari[] = [$profil->getStudent()->getOgrenciNo(), $oncekiDoz, $weeklyHours];
             } elseif ('' !== $this->toStr($row['weeklyHoursAvailable'])) {
                 ++$alanUyarilari['weeklyHoursAvailable'];
             }
@@ -221,12 +232,33 @@ class ImportYbsAnketiCommand extends Command
 
             if (0 === ++$islenen % self::BATCH_SIZE) {
                 $this->entityManager->flush();
+                $dozOlaylari = $this->dozOlaylariniBosalt($dozOlaylari);
             }
         }
 
         $this->entityManager->flush();
+        $this->dozOlaylariniBosalt($dozOlaylari);
 
         return [$islenen, $bulunamadiSayisi, $alanUyarilari];
+    }
+
+    /**
+     * Kuyruktaki doz olaylarını `profil_degisiklik_gecmisi`'ne yazar ve kuyruğu boşaltır.
+     * Yalnızca `flush()` BAŞARILI olduktan sonra çağrılmalı — gerekçe çağrı yerindeki yorumda.
+     *
+     * @param list<array{0: int, 1: ?WeeklyHoursAvailable, 2: WeeklyHoursAvailable}> $olaylar
+     *
+     * @return list<array{0: int, 1: ?WeeklyHoursAvailable, 2: WeeklyHoursAvailable}> boş liste
+     */
+    private function dozOlaylariniBosalt(array $olaylar): array
+    {
+        $simdi = $this->saat->now();
+
+        foreach ($olaylar as [$ogrenciNo, $eski, $yeni]) {
+            $this->profilDegisiklikGecmisi->dozKaydet($ogrenciNo, $eski, $yeni, WeeklyHoursKaynagi::Anket, $simdi);
+        }
+
+        return [];
     }
 
     /**

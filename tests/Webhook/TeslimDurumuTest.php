@@ -190,6 +190,9 @@ final class TeslimDurumuTest extends WebTestCase
     private function satirlariSil(): void
     {
         $this->conn->executeStatement('DELETE FROM oturum_mesaji WHERE ogrenci_no = ?', [self::OGRENCI_NO]);
+        // 2026-12-26: doz/sessizlik olay tablosu da temizlenmeli — `oturum_mesaji`'nde
+        // unutulan aynı sınıf kalıntı (bkz. yukarıdaki not).
+        $this->conn->executeStatement('DELETE FROM profil_degisiklik_gecmisi WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM student_profile WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM ogrenci WHERE ogrenci_no = ?', [self::OGRENCI_NO]);
     }

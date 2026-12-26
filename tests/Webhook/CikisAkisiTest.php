@@ -111,6 +111,31 @@ final class CikisAkisiTest extends WebTestCase
             EngagementFlowMessages::cikisKapanis(Persona::GencYakinlik),
             $this->casus->sonMetin(),
         );
+
+        // 2026-12-26 (jüri oturumu 01, S1): çıkış oranı artık tek bir tanımsız sayı değil,
+        // kaynak ayrımlı bir seri. Bu dalda geçmiş kaydı gönderimden ÖNCE, flush'ın hemen
+        // ardında yazılır (çıkış, onay mesajı gitmese bile kalıcıdır) — yerleşim yanlış
+        // olursa onayı gönderilememiş çıkışlar seriden sessizce düşerdi.
+        $olaylar = $this->sessizlikOlaylari();
+        self::assertCount(1, $olaylar);
+        self::assertSame('serbest_cikis', $olaylar[0]['kaynak']);
+        self::assertNull($olaylar[0]['eski_deger'], 'çıkıştan önce susturma yoktu');
+        self::assertNotNull($olaylar[0]['yeni_deger']);
+    }
+
+    /** Susturmanın KALKMASI da bir olaydır: kaynak null, `yeni_deger` null. */
+    public function testMerhabaIleDonusGecmiseKaldirmaOlarakYazilir(): void
+    {
+        $this->cikisiTamamla();
+        self::assertCount(1, $this->sessizlikOlaylari());
+
+        $this->mesajGonder('Merhaba');
+
+        $olaylar = $this->sessizlikOlaylari();
+        self::assertCount(2, $olaylar, 'kaldırma ikinci bir satır yazmalı');
+        self::assertNull($olaylar[1]['yeni_deger'], 'susturma kalktı');
+        self::assertNull($olaylar[1]['kaynak'], 'kaldırmanın kaynağı yok — susturma değil');
+        self::assertNotNull($olaylar[1]['eski_deger'], 'eski susturma tarihi kayıtlı kalmalı');
     }
 
     public function testReddedildigindeHicbirSeyKalmaz(): void
@@ -337,6 +362,20 @@ final class CikisAkisiTest extends WebTestCase
         self::assertResponseIsSuccessful('webhook her durumda 200 dönmeli (Meta retry yapmasın)');
     }
 
+    /**
+     * `profil_degisiklik_gecmisi`'ndeki sessizlik olayları, yazılma sırasıyla.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function sessizlikOlaylari(): array
+    {
+        return $this->conn->fetchAllAssociative(
+            "SELECT eski_deger, yeni_deger, kaynak FROM profil_degisiklik_gecmisi
+             WHERE student_id = ? AND alan = 'silence_until' ORDER BY id",
+            [self::OGRENCI_NO],
+        );
+    }
+
     private function profil(): StudentProfile
     {
         // ZORUNLU: denetleyici kendi isteğinde flush etti, buradaki EntityManager bayat
@@ -399,6 +438,9 @@ final class CikisAkisiTest extends WebTestCase
         // 26 Kasım'dan beri öksüz satır biriktiriyordu (3788 satır) — öğrenci silinip mesaj
         // geçmişi kalıyordu. Dev şemasında aynı sınıf kalıntı bugün temizlendi.
         $this->conn->executeStatement('DELETE FROM oturum_mesaji WHERE ogrenci_no = ?', [self::OGRENCI_NO]);
+        // 2026-12-26: doz/sessizlik olay tablosu da temizlenmeli — `oturum_mesaji`'nde
+        // unutulan aynı sınıf kalıntı (bkz. yukarıdaki not).
+        $this->conn->executeStatement('DELETE FROM profil_degisiklik_gecmisi WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM scheduled_message WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM student_profile WHERE student_id = ?', [self::OGRENCI_NO]);
         $this->conn->executeStatement('DELETE FROM ogrenci WHERE ogrenci_no = ?', [self::OGRENCI_NO]);

@@ -3,6 +3,8 @@
 namespace App\Service;
 
 use App\Enum\FlowStep;
+use App\Enum\SessizlikKaynagi;
+use App\Enum\WeeklyHoursKaynagi;
 use App\Enum\WhatsAppTemplate;
 
 /**
@@ -16,12 +18,26 @@ final readonly class FlowOutcome
      * @param string[] $bodyParameters Meta şablonundaki {{1}}, {{2}}, ... yerine sırayla
      *                                 basılacak değerler — çoğu şablon tamamen statik
      *                                 onaylandığı için varsayılan olarak boş.
+     * @param ?WeeklyHoursKaynagi $dozKaynagi       Bu dal dozu (`weekly_hours_available`)
+     *                                 değiştirdiyse hangi bağlamda değiştirdiği
+     * @param ?SessizlikKaynagi $sessizlikKaynagi   Bu dal `silence_until` yazdıysa hangi
+     *                                 bağlamda yazdığı
+     *
+     * SON İKİ ALAN NİYE BURADA (2026-12-26, jüri oturumu 01): değişimin GEÇMİŞE yazılması
+     * `flush()`'tan SONRA olmak zorunda ("önce gönder, sonra kaydet" — gönderim başarısızsa
+     * ORM mutasyonu geri alınır ve geçmişte olmamış bir değişim kalırdı). Flush'ı
+     * {@see \App\Controller\WhatsAppWebhookController} yapıyor, ama bağlamı
+     * ({@see EngagementFlowService}'in hangi dalı olduğunu) yalnızca akış servisi biliyor.
+     * Bu iki alan o bilgiyi flush noktasına taşıyan kanaldır; {@see ProfilDegisiklikGecmisi}
+     * oradan çağrılır.
      */
     public function __construct(
         public string $message,
         public ?FlowStep $nextStep,
         public WhatsAppTemplate $template,
         public array $bodyParameters = [],
+        public ?WeeklyHoursKaynagi $dozKaynagi = null,
+        public ?SessizlikKaynagi $sessizlikKaynagi = null,
     ) {
     }
 }

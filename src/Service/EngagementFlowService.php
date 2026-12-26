@@ -183,10 +183,15 @@ class EngagementFlowService
 
     private function zamanHaftadaBirSecildi(StudentProfile $profile, Persona $persona): FlowOutcome
     {
-        $profile->setWeeklyHoursAvailable(WeeklyHoursAvailable::BirGun, WeeklyHoursKaynagi::Buton);
+        $profile->setWeeklyHoursAvailable(WeeklyHoursAvailable::BirGun);
         $profile->setPendingFlowStep(FlowStep::ZamanGunSaatiBekleniyor);
 
-        return new FlowOutcome(EngagementFlowMessages::zamanSaatSorusu($persona), FlowStep::ZamanGunSaatiBekleniyor, WhatsAppTemplate::ZamanSaatSorusu);
+        return new FlowOutcome(
+            EngagementFlowMessages::zamanSaatSorusu($persona),
+            FlowStep::ZamanGunSaatiBekleniyor,
+            WhatsAppTemplate::ZamanSaatSorusu,
+            dozKaynagi: WeeklyHoursKaynagi::Buton,
+        );
     }
 
     private function zamanTempoAyniKalsinSecildi(StudentProfile $profile, Persona $persona): FlowOutcome
@@ -230,7 +235,7 @@ class EngagementFlowService
             ZamanDonusSuresi::MesajGonderilmesin => self::SESSIZLIK_SURESIZ_GUN,
         };
 
-        $profile->setSilenceUntil($now->modify(sprintf('+%d days', $gun)), SessizlikKaynagi::ZamanDali);
+        $profile->setSilenceUntil($now->modify(sprintf('+%d days', $gun)));
         $profile->setCurrentState(StudentState::AraVermis);
         $profile->setPendingFlowStep(null);
 
@@ -246,7 +251,7 @@ class EngagementFlowService
             ? EngagementFlowMessages::cikisKapanis($persona)
             : EngagementFlowMessages::zamanDonusKapanis($persona);
 
-        return new FlowOutcome($mesaj, null, WhatsAppTemplate::ZamanDonusKapanis);
+        return new FlowOutcome($mesaj, null, WhatsAppTemplate::ZamanDonusKapanis, sessizlikKaynagi: SessizlikKaynagi::ZamanDali);
     }
 
     // --- Dal 2: Zorluk (eğitmen/destek yönlendirmesi YOK; tek açık uçlu istisna: "notumu bırak") ---
@@ -345,7 +350,7 @@ class EngagementFlowService
 
     private function hatirlatma72SaatSonraErtelendi(StudentProfile $profile, \DateTimeImmutable $simdi, int $gun, Persona $persona): FlowOutcome
     {
-        $profile->setSilenceUntil($simdi->modify(sprintf('+%d days', $gun)), SessizlikKaynagi::Hatirlatma72);
+        $profile->setSilenceUntil($simdi->modify(sprintf('+%d days', $gun)));
         $profile->setCurrentState(StudentState::AraVermis);
 
         // 2026-11-26: süresiz dal kendi metnini alıyor — bkz. self::zamanDonusSuresiYanitiIsle()
@@ -354,6 +359,6 @@ class EngagementFlowService
             ? EngagementFlowMessages::cikisKapanis($persona)
             : EngagementFlowMessages::zamanDonusKapanis($persona);
 
-        return new FlowOutcome($mesaj, null, WhatsAppTemplate::ZamanDonusKapanis);
+        return new FlowOutcome($mesaj, null, WhatsAppTemplate::ZamanDonusKapanis, sessizlikKaynagi: SessizlikKaynagi::Hatirlatma72);
     }
 }

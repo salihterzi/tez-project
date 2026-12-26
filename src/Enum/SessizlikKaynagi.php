@@ -6,11 +6,17 @@ namespace App\Enum;
  * `student_profile.silence_until` değerinin HANGİ DALDAN yazıldığı (2026-12-26, jüri
  * oturumu 01'in S1/S2 bulgusu).
  *
- * NİYE VAR: `silence_until` dört ayrı yerden yazılıyordu ve hangisinden geldiği kayıtsızdı.
+ * NİYE VAR: `silence_until` dört ayrı yerden yazılıyor ve hangisinden geldiği kayıtsızdı.
  * Bu yüzden `Degerlendirme_Tasarimi` 4.4'ün "çıkış oranı" göstergesi tanımsız kalıyordu:
- * bir hafta ara veren öğrenci ile süresiz susturan öğrenci aynı sayıya giriyordu. Bu alan
- * girdikten sonra 4.4 tek bir oran yerine DÖRT KATEGORİLİ bir tablo olarak raporlanabilir
- * (kaynak × süre; süre `silence_until - şimdi` farkından çıkar).
+ * bir hafta ara veren öğrenci ile süresiz susturan öğrenci aynı sayıya giriyordu. Bu enum
+ * `profil_degisiklik_gecmisi` satırlarının `kaynak` sütununun sözlüğüdür
+ * ({@see \App\Service\ProfilDegisiklikGecmisi}); 4.4 artık tek bir oran yerine DÖRT
+ * KATEGORİLİ bir tablo olarak raporlanabilir (kaynak × süre; süre
+ * `yeni_deger - olusturulan_at` farkından çıkar).
+ *
+ * Profilde bir `silence_kaynagi` SÜTUNU yok ve bilerek yok: tek sütun yalnızca son susturmayı
+ * tutardı, oysa bir hafta ara verip dönen ve sonra tekrar ara veren öğrencinin ilk arası da
+ * sayılmalı. Gerekçenin tamamı: `migrations/Version20261226130000.php`.
  *
  * `mesaj_cikisi_at`'in YERİNE GEÇMEZ. O alan MUTLAK SESSİZLİĞİN kapısıdır ve yalnızca
  * boştayken yapılan açık çıkış talebinde yazılır; akış içi "Mesaj göndermeyin" butonunun onu

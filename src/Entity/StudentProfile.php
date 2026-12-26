@@ -11,11 +11,9 @@ use App\Enum\MotivasyonResponse;
 use App\Enum\Phase;
 use App\Enum\PreferredStudyTime;
 use App\Enum\ScheduledMessageKind;
-use App\Enum\SessizlikKaynagi;
 use App\Enum\SocialComparisonOptin;
 use App\Enum\StudentState;
 use App\Enum\WeeklyHoursAvailable;
-use App\Enum\WeeklyHoursKaynagi;
 use App\Enum\ZamanResponse;
 use App\Enum\ZorlukResponse;
 use App\Repository\StudentProfileRepository;
@@ -86,31 +84,6 @@ class StudentProfile
         columnDefinition: "ENUM('1 gün','2 gün','3 gün','4 gün','5 gün','6 gün','Her gün') DEFAULT NULL",
     )]
     private ?WeeklyHoursAvailable $weeklyHoursAvailable = null;
-
-    /**
-     * {@see self::$weeklyHoursAvailable} en son NE ZAMAN değişti (2026-12-26, jüri oturumu 01).
-     * `preference_set_at` / `last_barrier_type_set_at` ile aynı desen: damga setter'ın İÇİNDE
-     * atılır, ayrı bir çağrı gerekmez.
-     *
-     * NİYE: alan yalnızca son değeri tutuyordu, yani "öğrenci dozunu dönemin KAÇINCI haftasında
-     * düşürdü" sorusu cevaplanamıyordu — zaman serisi yoktu. Olumsuz sonuç izleme protokolünün
-     * (jüri oturumu 01, S2) üç sinyalinden biri bu seridir.
-     *
-     * DEĞER GERÇEKTEN DEĞİŞMEDİYSE DAMGA ATILMAZ: anket import'u ({@see
-     * \App\Command\ImportYbsAnketiCommand}) 53 binden fazla satırı her koşumda yeniden yazıyor;
-     * koşulsuz damga serinin tamamını içe aktarım tarihine kaydırırdı.
-     */
-    #[ORM\Column(name: 'weekly_hours_set_at', type: 'datetime_immutable', nullable: true)]
-    private ?\DateTimeImmutable $weeklyHoursSetAt = null;
-
-    /** Değerin nereden geldiği — gerekçe ve kategoriler: {@see WeeklyHoursKaynagi}. */
-    #[ORM\Column(
-        name: 'weekly_hours_kaynagi',
-        enumType: WeeklyHoursKaynagi::class,
-        nullable: true,
-        columnDefinition: "ENUM('anket','rakam','buton') DEFAULT NULL",
-    )]
-    private ?WeeklyHoursKaynagi $weeklyHoursKaynagi = null;
 
     #[ORM\Column(
         name: 'social_comparison_optin',
@@ -391,23 +364,6 @@ class StudentProfile
     private ?\DateTimeImmutable $silenceUntil = null;
 
     /**
-     * Sessizliğin hangi daldan yazıldığı (2026-12-26, jüri oturumu 01) — gerekçe ve
-     * kategoriler: {@see SessizlikKaynagi}. `silence_until` ile AYNI anda yazılır, alan
-     * temizlenince birlikte temizlenir.
-     *
-     * Süre bilgisi ayrı bir alanda TUTULMAZ: `silence_until - yazıldığı an` farkı zaten
-     * 7 / 14 / {@see \App\Service\EngagementFlowService::SESSIZLIK_SURESIZ_GUN} ayrımını
-     * veriyor. Kaynak × süre birlikte, 4.4'ün ihtiyaç duyduğu kategorileri üretir.
-     */
-    #[ORM\Column(
-        name: 'silence_kaynagi',
-        enumType: SessizlikKaynagi::class,
-        nullable: true,
-        columnDefinition: "ENUM('zaman_dali','hatirlatma_72','serbest_cikis','arastirmaci') DEFAULT NULL",
-    )]
-    private ?SessizlikKaynagi $silenceKaynagi = null;
-
-    /**
      * Öğrencinin "mesaj göndermeyin" dediği an (2026-11-26, kullanıcı kararı). `null`: demedi.
      *
      * BAYRAK VE TARİH TEK KOLONDA (dolu = çıkış istendi). Ayrı bir boolean eklenmedi: bu
@@ -598,40 +554,11 @@ class StudentProfile
         return $this->weeklyHoursAvailable;
     }
 
-    /**
-     * `$kaynak` ZORUNLU (varsayılanı yok): üç çağrı yerinin üçü de kendi bağlamını beyan etsin
-     * diye — bu projede varsayılanlı alanlar kaynağından sessizce sapıyor. Kategoriler:
-     * {@see WeeklyHoursKaynagi}.
-     *
-     * `$simdi` testlerde sabit bir "şimdi" enjekte edebilmek için parametre ({@see
-     * self::setPreferredMessageTime()} ile aynı desen).
-     *
-     * Damga ve kaynak YALNIZCA değer gerçekten değiştiyse yazılır; aynı değer yeniden
-     * yazıldığında (anket import'unun her koşumu) seri bozulmaz.
-     */
-    public function setWeeklyHoursAvailable(
-        ?WeeklyHoursAvailable $weeklyHoursAvailable,
-        ?WeeklyHoursKaynagi $kaynak,
-        ?\DateTimeImmutable $simdi = null,
-    ): static {
-        if ($this->weeklyHoursAvailable !== $weeklyHoursAvailable) {
-            $this->weeklyHoursSetAt = null !== $weeklyHoursAvailable ? ($simdi ?? new \DateTimeImmutable()) : null;
-            $this->weeklyHoursKaynagi = null !== $weeklyHoursAvailable ? $kaynak : null;
-        }
-
+    public function setWeeklyHoursAvailable(?WeeklyHoursAvailable $weeklyHoursAvailable): static
+    {
         $this->weeklyHoursAvailable = $weeklyHoursAvailable;
 
         return $this;
-    }
-
-    public function getWeeklyHoursSetAt(): ?\DateTimeImmutable
-    {
-        return $this->weeklyHoursSetAt;
-    }
-
-    public function getWeeklyHoursKaynagi(): ?WeeklyHoursKaynagi
-    {
-        return $this->weeklyHoursKaynagi;
     }
 
     public function getSocialComparisonOptin(): ?SocialComparisonOptin
@@ -948,23 +875,12 @@ class StudentProfile
         return $this->silenceUntil;
     }
 
-    /**
-     * `$kaynak` ZORUNLU (varsayılanı yok): dört çağrı yerinin dördü de hangi dal olduğunu
-     * beyan etsin diye. Alan `null`'a çekiliyorsa ("Merhaba" ile yeniden etkinleştirme)
-     * kaynak da temizlenir — çağıran `null` geçer.
-     */
-    public function setSilenceUntil(?\DateTimeImmutable $silenceUntil, ?SessizlikKaynagi $kaynak): static
+    public function setSilenceUntil(?\DateTimeImmutable $silenceUntil): static
     {
         $this->silenceUntil = $silenceUntil;
-        $this->silenceKaynagi = null !== $silenceUntil ? $kaynak : null;
         $this->touch();
 
         return $this;
-    }
-
-    public function getSilenceKaynagi(): ?SessizlikKaynagi
-    {
-        return $this->silenceKaynagi;
     }
 
     public function getMesajCikisiAt(): ?\DateTimeImmutable
