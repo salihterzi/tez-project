@@ -171,6 +171,36 @@ final class TanitimYanitiTest extends WebTestCase
         self::assertNull($olaylar[0]['eski_deger'], 'profil testte dozsuz açılıyor');
         self::assertSame(WeeklyHoursAvailable::UcGun->value, $olaylar[0]['yeni_deger']);
         self::assertSame('rakam', $olaylar[0]['kaynak']);
+
+        // 2026-12-27: gelen mesajın tipi de yazılmalı. Başarılı doz değişimi zaten
+        // profil_degisiklik_gecmisi'nde; bu kolon REDDEDİLEN denemeleri de ölçülebilir kılıyor.
+        self::assertSame('doz_rakami', $this->sonGelenYanitTipi());
+    }
+
+    /**
+     * ASIL VAKA, uçtan uca: öğrenci sohbette yukarı kaydırıp geçmiş bir mesajın "Mesaj
+     * göndermeyin" butonuna basıyor. Açık adım o butona ait olmadığı için basış hiçbir şey
+     * YAPMIYOR — ama artık kayda geçiyor. Bugüne kadar bu olay hiçbir tabloda görünmüyordu.
+     */
+    public function testBayatCikisNiyetiKaydaGecer(): void
+    {
+        $this->tanitimBaglamiAc();
+
+        $this->mesajGonder('Mesaj göndermeyin', 'interactive');
+
+        self::assertSame('bayat_cikis_niyeti', $this->sonGelenYanitTipi());
+        self::assertFalse($this->profil()->mesajCikisiIstendiMi(), 'bayat basış çıkış UYGULAMAZ');
+        self::assertNull($this->profil()->getSilenceUntil(), 'bayat basış susturma da yazmaz');
+    }
+
+    /** Serbest metin ayrı tip — "bayat buton" ile karışmamalı. */
+    public function testSerbestMetinSerbestMetinOlarakKaydedilir(): void
+    {
+        $this->tanitimBaglamiAc();
+
+        $this->mesajGonder('hocam sınav tarihi değişti mi');
+
+        self::assertSame('serbest_metin', $this->sonGelenYanitTipi());
     }
 
     /**
@@ -239,6 +269,22 @@ final class TanitimYanitiTest extends WebTestCase
         );
 
         self::assertResponseIsSuccessful('webhook her durumda 200 dönmeli (Meta retry yapmasın)');
+    }
+
+    /**
+     * Son gelen mesajın `yanit_tipi`'si — uçtan uca bağlantıyı doğrular (denetleyici →
+     * sınıflandırıcı → loglayıcı → kolon). Birim testleri sınıflandırma MANTIĞINI kapsıyor
+     * ama yazımın gerçekten olduğunu yalnızca bu gösterir.
+     */
+    private function sonGelenYanitTipi(): ?string
+    {
+        $tip = $this->conn->fetchOne(
+            "SELECT yanit_tipi FROM oturum_mesaji
+             WHERE ogrenci_no = ? AND yon = 'gelen' ORDER BY id DESC LIMIT 1",
+            [self::OGRENCI_NO],
+        );
+
+        return false === $tip || null === $tip ? null : (string) $tip;
     }
 
     /**

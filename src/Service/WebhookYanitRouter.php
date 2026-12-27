@@ -55,6 +55,41 @@ final class WebhookYanitRouter
         };
     }
 
+    /**
+     * `$girdi`, `$adim` için GEÇERLİ bir seçenek mi — saf yüklem, hiçbir şey değiştirmez
+     * (2026-12-27, `oturum_mesaji.yanit_tipi` sınıflandırması için).
+     *
+     * NİYE BURADA: "bu metin bu adımda geçerli mi" bilgisi adım→enum eşlemesidir ve o eşleme
+     * {@see self::yanitiIsle()}'de yaşıyor. Sınıflandırmayı başka bir sınıfa yazmak, eşlemeyi
+     * ikinci kez kopyalamak olurdu — bu projede elle kopyalanan eşlemeler kaynağından sapıyor.
+     * Aşağıdaki `match` yine de İKİNCİ bir eşlemedir; senkron kalması
+     * {@see \App\Tests\Webhook\YanitTanimaTest} ile test zamanına çekildi (her `FlowStep`
+     * kolu için çağrılıyor, eksik kol `UnhandledMatchError` ile düşer).
+     *
+     * `$adim === null` iken her zaman `false`: boştayken "geçerli seçenek" diye bir şey yok.
+     */
+    public function tanirMi(?FlowStep $adim, string $girdi): bool
+    {
+        return match ($adim) {
+            null => false,
+            FlowStep::EngelBekleniyor => null !== BarrierType::fromButonMetni($girdi),
+            FlowStep::ZamanTakibiBekleniyor => null !== ZamanResponse::fromButonMetni($girdi),
+            FlowStep::ZamanGunSaatiBekleniyor => null !== PreferredStudyTime::fromButonMetni($girdi),
+            FlowStep::ZamanDonusSuresiBekleniyor => null !== ZamanDonusSuresi::fromButonMetni($girdi),
+            FlowStep::ZorlukTakibiBekleniyor => null !== ZorlukResponse::fromButonMetni($girdi),
+            // Zorluk NOT adımı serbest metin BEKLER (öğrenci notunu yazar) — o adımda gelen
+            // her metin geçerli seçenektir, buton kümesi yoktur.
+            FlowStep::ZorlukNotBekleniyor => true,
+            FlowStep::MotivasyonTakibiBekleniyor => null !== MotivasyonResponse::fromButonMetni($girdi),
+            FlowStep::T1YanitiBekleniyor => null !== T1Response::fromButonMetni($girdi),
+            // "Yoğunum" {@see self::tetikleyiciSecenek()}'te özel olarak yakalanıyor, yani
+            // KapanisKodu tanımasa da geçerli bir seçenek.
+            FlowStep::TetikleyiciSecenekYanitiBekleniyor => 'Yoğunum' === $girdi
+                || null !== KapanisKodu::fromButonMetni($girdi),
+            FlowStep::Hatirlatma72SaatYanitiBekleniyor => null !== Hatirlatma72SaatResponse::fromButonMetni($girdi),
+        };
+    }
+
     private function barrier(StudentProfile $profile, string $girdi, Persona $persona): ?FlowOutcome
     {
         $yanit = BarrierType::fromButonMetni($girdi);

@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Enum\YanitTipi;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -30,8 +31,19 @@ class OturumMesajLoglayici
     ) {
     }
 
-    public function gelenKaydet(int $ogrenciNo, ?string $oturumId, string $metin, string $wamid, \DateTimeImmutable $simdi): void
-    {
+    /**
+     * `$yanitTipi` 2026-12-27'de eklendi — gerekçe {@see \App\Enum\YanitTipi}. Varsayılanı
+     * `null`: sınıflandırmayı atlayan bir çağrı satırı yazmayı engellemez, ama o satır
+     * "sınıflandırılmamış" olarak kalır ve analizde serbest metinle karıştırılmamalıdır.
+     */
+    public function gelenKaydet(
+        int $ogrenciNo,
+        ?string $oturumId,
+        string $metin,
+        string $wamid,
+        \DateTimeImmutable $simdi,
+        ?YanitTipi $yanitTipi = null,
+    ): void {
         $this->connection->insert('oturum_mesaji', [
             'ogrenci_no' => $ogrenciNo,
             'oturum_id' => $oturumId,
@@ -39,6 +51,7 @@ class OturumMesajLoglayici
             'metin' => $metin,
             'wamid' => $wamid,
             'olusturulan_at' => $simdi->format('Y-m-d H:i:s'),
+            'yanit_tipi' => $yanitTipi?->value,
         ]);
     }
 

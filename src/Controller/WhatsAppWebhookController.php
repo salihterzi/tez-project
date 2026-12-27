@@ -24,6 +24,7 @@ use App\Service\MessageFrequencyPolicy;
 use App\Service\MessageGeneratorService;
 use App\Service\OturumMesajLoglayici;
 use App\Service\ProfilDegisiklikGecmisi;
+use App\Service\YanitTipiSiniflandirici;
 use App\Service\PersonaResolver;
 use App\Service\WebhookMesajTekrarKorumasi;
 use App\Service\WebhookYanitRouter;
@@ -79,6 +80,7 @@ class WhatsAppWebhookController extends AbstractController
         private readonly WebhookMesajTekrarKorumasi $tekrarKorumasi,
         private readonly OturumMesajLoglayici $oturumMesajlari,
         private readonly ProfilDegisiklikGecmisi $profilDegisiklikGecmisi,
+        private readonly YanitTipiSiniflandirici $yanitSiniflandirici,
         // "Şimdi" tek kaynaktan (2026-12-10) — dönem simülasyonu zamanı dışarıdan verebilsin
         // diye. Üretimde {@see \App\Service\Saat} gerçek zamanı döner, davranış değişmez.
         private readonly ClockInterface $saat,
@@ -308,7 +310,22 @@ class WhatsAppWebhookController extends AbstractController
         // Akışın sonunda ne olursa olsun (yanıt gitsin/gitmesin, sessiz kalınsın) öğrencinin
         // GERÇEKTEN bu metni yazdığı olgusu kayda geçsin (2026-10-30, kullanıcı kararı — bkz.
         // {@see OturumMesajLoglayici}'nin docblock'u).
-        $this->oturumMesajlari->gelenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $text, $whatsappMessageId, $simdi);
+        // Yanıt tipi, mesaj GELDİĞİ ANDA sınıflandırılır (2026-12-27) — açık akış adımı burada
+        // hâlâ bilinen değer, router koştuktan SONRA değişmiş olabilir. Kullanılan üç testin
+        // üçü de metnin SAF fonksiyonu olduğu için erken çağrılabiliyor; `isCikisMessage()` ve
+        // `gunSayisiTalebiMi()` aşağıda ikinci kez çağrılıyor, yan etkileri yok.
+        //
+        // `gunSayisiTalebiMi()` burada ADIM KAPISI OLMADAN soruluyor: kolon mesajın NE OLDUĞUNU
+        // kaydediyor, kabul edilip edilmediğini değil — reddedilen doz denemesi de ölçülmek
+        // isteniyor (bkz. YanitTipi::DozRakami).
+        $yanitTipi = $this->yanitSiniflandirici->siniflandir(
+            $text,
+            $profil->getPendingFlowStep(),
+            $this->isCikisMessage($text),
+            null !== $this->gunSayisiTalebiMi($text),
+        );
+
+        $this->oturumMesajlari->gelenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $text, $whatsappMessageId, $simdi, $yanitTipi);
 
         // TANITIM (T0) BAĞLAMI (2026-11-26, kullanıcı kararı) — bu mesaj, T0 gönderildikten
         // sonra öğrenciden gelen İLK mesaj mı? Bağlam yalnızca burada okunabilir: işaretçi
