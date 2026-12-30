@@ -34,13 +34,30 @@ use App\Enum\Phase;
  *    gün içinde bir eşleşme bulunur). Liste boşsa/yoksa (Python pipeline hiç çalışmamışsa)
  *    gün filtresi uygulanmaz — bugün hedeflenir (eski davranışla aynı).
  * 2. SAAT (her iki metotta da ortak): {@see MessageTimePriorityResolver::etkinSaat()}'in
- *    döndürdüğü saat; o da `null` dönerse (ne tercih ne gözlem var) güvenli bir varsayılana
- *    (bkz. {@see self::VARSAYILAN_SAAT}) düşülür.
+ *    döndürdüğü saat — beyan edilen dilimin başı, yoksa gözlenen dilimin başı. O da `null`
+ *    dönerse (ne beyan ne gözlem var) {@see self::VARSAYILAN_SAAT}'e düşülür.
  */
 final class MessageDispatchScheduler
 {
-    /** Ne tercih ne gözlenen saat varsa düşülecek varsayılan saat (gün içi, makul bir an). */
-    private const string VARSAYILAN_SAAT = '10:00';
+    /**
+     * Ne beyan ne gözlenen saat varsa düşülecek varsayılan saat — zincirin SON kademesi.
+     *
+     * 10:00 → 12:00 (2026-12-30). Eski değerin gerekçesi *"gün içi, makul bir an"*dı; bu bir
+     * gerekçe değildi (`method.md` kategori I — izi sürülemez). Yeni değer **2025 Bahar
+     * havuzunun modal dilimi** olan "Öğleden sonra"nın başlangıç saatidir ve kararlılığı
+     * 51 kesitte sınanmıştır: 20 haftalık kümülatif + 3 faz toplamı + 28 faz-içi günlük
+     * kesitte liderlik HİÇ değişmedi (`reports/degisken_kararlari.md` md. 10). Kategori I → A.
+     *
+     * PRATİKTE ~0 ÖĞRENCİYE ULAŞIR: Python her öğrenci için en azından popülasyon dilimini
+     * yazdığından kolon boş kalmaz; bu sabit yalnızca Python hattı HİÇ koşmamışken devreye
+     * girer. Popülasyon dilimi yedeğiyle KARIŞTIRILMAMALI — o Python'un yazdığı değerdir ve
+     * dönemde hiç verisi olmayan öğrencilere (%7,5) ulaşır (plan F8).
+     *
+     * Dilim başlangıçlarının tek sahibi `python/dilim.py`'dir; buradaki değer
+     * {@see \App\Enum\PreferredStudyTime::Ogle}'nin başlangıç saatiyle aynı olmak
+     * zorundadır (`zamanlama-uygulama-listesi.md` T3).
+     */
+    private const string VARSAYILAN_SAAT = '12:00';
 
     /** PHP `DateTimeImmutable::format('N')` (1=Pazartesi..7=Pazar) -> `observed_days`'teki Türkçe gün adı. */
     private const array GUN_ADLARI = [
@@ -66,7 +83,7 @@ final class MessageDispatchScheduler
     {
         $hedefGun = $this->hedefGunBelirle($profil, $faz, $bugun);
 
-        return $hedefGun->setTime(...$this->saatParcalari($profil, $faz, $bugun));
+        return $hedefGun->setTime(...$this->saatParcalari($profil, $faz));
     }
 
     /**
@@ -75,15 +92,15 @@ final class MessageDispatchScheduler
      */
     public function hedefZamanBugun(StudentProfile $profil, Phase $faz, \DateTimeImmutable $bugun): \DateTimeImmutable
     {
-        return $bugun->setTime(...$this->saatParcalari($profil, $faz, $bugun));
+        return $bugun->setTime(...$this->saatParcalari($profil, $faz));
     }
 
     /**
      * @return array{int, int} [saat, dakika] — `setTime(...)` ile spread edilmek üzere.
      */
-    private function saatParcalari(StudentProfile $profil, Phase $faz, \DateTimeImmutable $bugun): array
+    private function saatParcalari(StudentProfile $profil, Phase $faz): array
     {
-        $saat = $this->timePriorityResolver->etkinSaat($profil, $faz, $bugun)
+        $saat = $this->timePriorityResolver->etkinSaat($profil, $faz)
             ?? new \DateTimeImmutable(self::VARSAYILAN_SAAT);
 
         return [(int) $saat->format('H'), (int) $saat->format('i')];

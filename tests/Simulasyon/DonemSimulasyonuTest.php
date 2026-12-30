@@ -40,7 +40,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  * (*"sistem 14 hafta kesintisiz işletilebilir"*) kanıtlamaya yeter. Karşılıklı dışlayan yollar
  * (hiç yanıtlamayan / çıkan / M1'in diğer iki dalı) tek kişide test EDİLEMEZ; onlar için
  * arketip başına birer öğrenci gerekir — sonraki aşama. T4 de bu aşamada tetiklenmez: kohort
- * medyanı tek öğrenciden hesaplanınca öğrenci kendi medyanının %70'inin altına düşemez.
+ * medyanı tek öğrenciden hesaplanınca öğrenci kendi medyanının %50'sinin altına düşemez.
  */
 final class DonemSimulasyonuTest extends WebTestCase
 {
@@ -80,7 +80,7 @@ final class DonemSimulasyonuTest extends WebTestCase
         'tetikleyici_t2_normal' => 'T2 Normal (≥7 gün erişim yok)',
         'tetikleyici_t2_sinav' => 'T2 Sınav Öncesi (≥7 gün erişim yok)',
         'tetikleyici_t3_' => 'T3 (iki ardışık haftalık yarılanma)',
-        'tetikleyici_t4_' => 'T4 (kohort medyanının %70 altında)',
+        'tetikleyici_t4_' => 'T4 (kohort medyanının %50 altında)',
         'm1_acilis_' => 'M1 engel teşhisi',
         'hatirlatma_72' => '72 saat hatırlatması',
         'sinav_gunu' => 'Sınav Günü (zorunlu kanal)',
@@ -241,8 +241,9 @@ final class DonemSimulasyonuTest extends WebTestCase
         );
 
         // Anket kolonları öğrenci başına FARKLI ve koşu İÇİNDE değişiyor: M1 Zaman dalı ve
-        // "saat tercihi güncelleme" kanalı `preferred_study_time` / `preferred_message_time` /
-        // `weekly_hours_available`'ı yazıyor. Sabit bir değere çekmek anketi silerdi, hiç
+        // "saat tercihi güncelleme" kanalı `preferred_study_time` / `weekly_hours_available`'ı
+        // yazıyor. (2026-12-30: `preferred_message_time` kolonu silindi — beyanın tek yetkili
+        // kaynağı `preferred_study_time`.) Sabit bir değere çekmek anketi silerdi, hiç
         // dokunmamak ise idempotensi bozuyordu (ölçüm: ikinci koşu 320 → 241 gönderim, tercih
         // saatleri 13:00/19:00 → 09:00'a düşmüştü). Tek doğru kaynak tohumun kendisi:
         // `simulasyon_veri_kaydirma.py` yazdığı satırın anlık görüntüsünü
@@ -261,7 +262,6 @@ final class DonemSimulasyonuTest extends WebTestCase
                 p.student_term = t.student_term,
                 p.weekly_hours_available = t.weekly_hours_available,
                 p.preferred_study_time = t.preferred_study_time,
-                p.preferred_message_time = t.preferred_message_time,
                 p.social_comparison_optin = t.social_comparison_optin,
                 p.enrollment_motivation = t.enrollment_motivation,
                 p.observed_days = t.observed_days,
@@ -519,7 +519,7 @@ final class DonemSimulasyonuTest extends WebTestCase
         $this->em->clear();
         $satir = $this->conn->fetchAssociative(
             'SELECT p.current_state, p.pending_flow_step, p.silence_until, p.last_barrier_type,
-                    p.messages_sent_this_week, p.preferred_message_time, p.mesaj_cikisi_at,
+                    p.messages_sent_this_week, p.preferred_study_time, p.mesaj_cikisi_at,
                     o.bu_hafta_erisim_sayisi bu, o.gecen_hafta_erisim_sayisi gecen,
                     o.onceki_hafta_erisim_sayisi onceki, o.donem_kumulatif_erisim_sayisi kum,
                     DATE(o.son_erisim_tarihi) son_erisim
@@ -538,12 +538,12 @@ final class DonemSimulasyonuTest extends WebTestCase
             $satir['kum'] ?? '-', $satir['son_erisim'] ?? 'yok',
         );
         $detay = sprintf(
-            '%s · adım %s · engel %s · haftalık %s · saat %s · susturma %s%s',
+            '%s · adım %s · engel %s · haftalık %s · dilim %s · susturma %s%s',
             $satir['current_state'] ?? '-',
             $satir['pending_flow_step'] ?: '—',
             $satir['last_barrier_type'] ?: '—',
             $satir['messages_sent_this_week'] ?? '-',
-            $satir['preferred_message_time'] ?? '-',
+            $satir['preferred_study_time'] ?? '-',
             $satir['silence_until'] ?: '—',
             $satir['mesaj_cikisi_at'] ? ' · ÇIKIŞ' : '',
         );
@@ -577,12 +577,14 @@ final class DonemSimulasyonuTest extends WebTestCase
             );
 
         $cumle = sprintf(
-            '%s öğrencisinin durumu değişti: %s. Sistemdeki durumu %s, bu hafta %s mesaj aldı (haftalık tavan 1) ve mesajları %s civarına planlanıyor.',
+            '%s öğrencisinin durumu değişti: %s. Sistemdeki durumu %s, bu hafta %s mesaj aldı (haftalık tavan 1) ve mesajları %s dilimine planlanıyor.',
             $this->ad($ogrenciNo),
             $erisim,
             $satir['current_state'] ?? '-',
             $satir['messages_sent_this_week'] ?? '-',
-            substr((string) ($satir['preferred_message_time'] ?? '-'), 0, 5),
+            // 2026-12-30: kolon silindi; raporda artık BEYAN EDİLEN DİLİM gösteriliyor.
+            // Gönderim saati o dilimin başıdır (PreferredStudyTime::baslangicSaati()).
+            (string) ($satir['preferred_study_time'] ?? '-'),
         );
 
         if ($satir['pending_flow_step']) {

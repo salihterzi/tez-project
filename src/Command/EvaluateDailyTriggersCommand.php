@@ -6,10 +6,10 @@ use App\Entity\ScheduledMessage;
 use App\Entity\StudentProfile;
 use App\Enum\EngagementTrigger;
 use App\Enum\FlowStep;
-use App\Enum\GozlemYontemi;
 use App\Enum\EnrollmentMotivation;
 use App\Enum\Persona;
 use App\Enum\Phase;
+use App\Enum\PreferredStudyTime;
 use App\Enum\ScheduledMessageKind;
 use App\Enum\SocialComparisonOptin;
 use App\Enum\StudentState;
@@ -19,6 +19,7 @@ use App\Repository\OgrenciRepository;
 use App\Repository\ScheduledMessageRepository;
 use App\Repository\SentMessageLogRepository;
 use App\Repository\StudentProfileRepository;
+use App\Repository\TermPhaseRepository;
 use App\Service\DailyTriggerEvaluator;
 use App\Service\EngagementFlowMessages;
 use App\Service\EngagementFlowService;
@@ -62,8 +63,15 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  *    ({@see \App\Enum\WhatsAppTemplate::Hatirlatma72Saat}) zamanlanır — haftalık sıklık
  *    sınırının DIŞINDADIR (bkz. {@see \App\Enum\ScheduledMessageKind::Reminder}), ama tam
  *    susturma (`silence_until`) ve "zaten bekleyen bir mesajı var" kontrollerine uyar.
- *    Hatırlatma sonrası 72 saat daha yanıt gelmezse o (öğrenci, tetikleyici) çifti bugünkü
- *    mesaj kararından ATLANIR ({@see ResponseFollowUpPolicy::tetikleyiciSessizeAlinmaliMi()}).
+ *
+ *    2026-12-27 (kullanıcı kararı): hatırlatmadan sonra 72 saat daha yanıt gelmediğinde
+ *    uygulanan TETİKLEYİCİ SUSTURMASI KALDIRILDI — yerini küresel sessizlik kuralı aldı
+ *    ({@see \App\Service\DailyTriggerEvaluator} `SESSIZLIK_ESIGI_GUN`). Gerekçe: iki kural da
+ *    "yanıt yoksa sus" diyordu, biri 6. günde öteki 7. günde ateşliyordu ve ikincisi
+ *    birincisini kapsıyordu. Eskisinin üç kusuru vardı: girdisi `sent_message_log`'du (senaryo
+ *    betikleri her koşumda temizliyor), hiçbir testi yoktu, ve YALNIZCA tetikleyici kanalını
+ *    kapatıp Günlük Kontrol'ü açık bırakarak jüri oturumu 01'in S3'ündeki asimetriyi
+ *    üretiyordu. `reminder_sent_at` KORUNDU — hatırlatmanın iki kez gönderilmesini o engelliyor.
  * 4. Mesaj kararı hesabı (M1 mi yoksa tetikleyicinin kendi varyant mesajı mı, hangi varyant —
  *    bkz. {@see TriggerMessageSelector}, {@see MessageFrequencyPolicy}).
  *
@@ -114,6 +122,7 @@ class EvaluateDailyTriggersCommand extends Command
         private readonly MessageFrequencyPolicy $frequencyPolicy,
         private readonly SentMessageLogRepository $sentMessageLogRepository,
         private readonly ResponseFollowUpPolicy $followUpPolicy,
+        private readonly TermPhaseRepository $termPhaseRepository,
         private readonly MessageTimePriorityResolver $timePriorityResolver,
         private readonly EngagementFlowService $engagementFlowService,
         private readonly ScheduledMessageRepository $scheduledMessageRepository,
@@ -179,6 +188,19 @@ class EvaluateDailyTriggersCommand extends Command
         $zamanlanmisBekleyenIdler = array_flip($this->scheduledMessageRepository->findStudentIdsWithPending());
         $aktifFaz = $this->evaluator->aktifFaz($today);
         $sinavGunuMu = Phase::SinavGunu === $aktifFaz;
+
+        // FAZ SINIRI YENİDEN DENEMESİ (2026-12-27, `sessizlik-tasarimi-taslak.md` §1.5):
+        // yayını kapanmış öğrenciye, sınav öncesi fazına girişte TEK bir tetikleyici denenir.
+        // "Tek" koşulu fazın başlangıcından beri gönderim olup olmamasıyla sağlanıyor — ayrı
+        // bir sayaç/bayrak tutulmuyor, durum türetiliyor (projenin current_state/susturma
+        // yaklaşımıyla aynı). Yanıt gelmezse bir sonraki gece aynı kontrol "zaten gönderildi"
+        // der ve yayın hemen yeniden kapanır; yeni bir 7 günlük süre BEKLENMEZ.
+        $fazDenemesiPenceresi = true === $aktifFaz?->sinavOncesiMi()
+            ? $this->termPhaseRepository->aktifFazBaslangici(DailyTriggerEvaluator::TERM_ID, $today)
+            : null;
+        $sonProaktifByStudent = null !== $fazDenemesiPenceresi
+            ? $this->scheduledMessageRepository->findLatestSentAtByStudent($tumOgrenciNolar)
+            : [];
         $fazUygunMu = null === $aktifFaz || Phase::Normal === $aktifFaz;
 
         // --- Persona (yaş × ton): mesaj metni seçiminde kullanılmak üzere toplu çekilir --
@@ -294,7 +316,7 @@ class EvaluateDailyTriggersCommand extends Command
         $sayaclar = [
             'sinav_gunu_iyi_sanslar' => $sinavGunuIyiSanslarSayisi,
             'T1' => 0, 'T2' => 0, 'T3' => 0, 'T4' => 0,
-            'tetiklenmedi' => 0, 'susturuldu' => 0, 'siklik_sinirinda' => 0, 'tetikleyici_sessizde' => 0,
+            'tetiklenmedi' => 0, 'susturuldu' => 0, 'yayin_kapali' => 0, 'faz_denemesi' => 0, 'siklik_sinirinda' => 0,
             'm1_uygun' => 0, 'varyant_secildi' => 0, 'hatirlatma_gerekli' => 0, 'hatirlatma_zamanlandi' => 0,
             'zamanlanmis_bekliyor' => 0, 'gunluk_kontrol_duz' => 0, 'gunluk_kontrol_ovgu' => 0,
         ];
@@ -376,6 +398,35 @@ class EvaluateDailyTriggersCommand extends Command
                 continue;
             }
 
+            // Küresel sessizlik (2026-12-27): `susturuldu`'dan AYRI sayılıyor — biri öğrencinin
+            // istediği sessizlik, öteki sistemin kapattığı yayın. Ayrım ölçümde gerekli
+            // (bkz. EngagementTriggerResult::$yayinKapali).
+            //
+            // TEK İSTİSNA faz sınırı denemesi: sınav öncesi fazına girildiyse ve bu öğrenciye o
+            // fazın başlangıcından beri hiç proaktif mesaj gitmediyse BİR deneme hakkı vardır.
+            // Günlük Kontrol kanalı bu hakka dahil DEĞİL — aşağıdaki döngü `yayinKapali`'ya
+            // koşulsuz bakar, yani kanal ancak öğrenci yanıt verip sayacı sıfırlayınca açılır.
+            if ($sonuc->yayinKapali) {
+                $sonProaktif = $sonProaktifByStudent[$sonuc->ogrenciNo] ?? null;
+                // `findLatestSentAtByStudent()` DateTimeImmutable döndürüyor (dizgi değil) —
+                // bu satır önce `new DateTimeImmutable($sonProaktif)` diyordu ve
+                // `DonemSimulasyonuTest` TypeError ile yakaladı.
+                $fazDenemesiUygun = null !== $fazDenemesiPenceresi
+                    && (null === $sonProaktif || $sonProaktif < $fazDenemesiPenceresi);
+
+                if (!$fazDenemesiUygun) {
+                    ++$sayaclar['yayin_kapali'];
+                    continue;
+                }
+
+                ++$sayaclar['faz_denemesi'];
+                $this->logger->info('Yayın kapalı ama faz sınırı denemesi hakkı var — tek tetikleyici deneniyor.', [
+                    'ogrenciNo' => $sonuc->ogrenciNo,
+                    'faz' => $aktifFaz?->value,
+                    'fazBaslangici' => $fazDenemesiPenceresi->format('Y-m-d'),
+                ]);
+            }
+
             if (null === $sonuc->trigger) {
                 ++$sayaclar['tetiklenmedi'];
                 continue;
@@ -406,16 +457,6 @@ class EvaluateDailyTriggersCommand extends Command
             if (!$this->frequencyPolicy->siklikUygunMu($buHaftaGonderilen)) {
                 ++$sayaclar['siklik_sinirinda'];
                 $this->logger->info('Haftalık sıklık sınırı nedeniyle ertelendi', [
-                    'ogrenciNo' => $sonuc->ogrenciNo,
-                    'trigger' => $sonuc->trigger->value,
-                ]);
-                continue;
-            }
-
-            $sonKayit = $sonGonderimler[$sonuc->ogrenciNo][$sonuc->trigger->value] ?? null;
-            if (null !== $sonKayit && $this->followUpPolicy->tetikleyiciSessizeAlinmaliMi($sonKayit, $today)) {
-                ++$sayaclar['tetikleyici_sessizde'];
-                $this->logger->info('Tetikleyici 72 saat sonrası sessizde, atlandı', [
                     'ogrenciNo' => $sonuc->ogrenciNo,
                     'trigger' => $sonuc->trigger->value,
                 ]);
@@ -492,7 +533,7 @@ class EvaluateDailyTriggersCommand extends Command
                     // burada da geçerli, varyant mesajlarıyla aynı mantıkla loglanır.
                     'oncelik' => $this->frequencyPolicy->oncelik($sonuc->trigger)->name,
                     'persona' => $persona?->value,
-                    'etkinMesajSaati' => $this->etkinMesajSaati($mesajZamaniBilgileri[$sonuc->ogrenciNo] ?? null, $today),
+                    'etkinMesajSaati' => $this->etkinMesajSaati($mesajZamaniBilgileri[$sonuc->ogrenciNo] ?? null),
                     'metin' => $m1Sonuc?->message,
                     'sablon' => $m1Sonuc?->template->metaAdiPersonaIcin($persona),
                     'zamanlandi' => null !== $telefon,
@@ -544,7 +585,7 @@ class EvaluateDailyTriggersCommand extends Command
                 'metin' => $varyant->metinIcin($persona),
                 'sablon' => null !== $persona ? $varyant->sablon->metaAdiPersonaIcin($persona) : null,
                 'oncelik' => $this->frequencyPolicy->oncelik($v['trigger'])->name,
-                'etkinMesajSaati' => $this->etkinMesajSaati($mesajZamaniBilgileri[$v['ogrenciNo']] ?? null, $today),
+                'etkinMesajSaati' => $this->etkinMesajSaati($mesajZamaniBilgileri[$v['ogrenciNo']] ?? null),
             ]);
 
             $telefon = $ogrenci['telefonNumarasi'] ?? null;
@@ -600,6 +641,7 @@ class EvaluateDailyTriggersCommand extends Command
                 $ogrenciNo = $sonuc->ogrenciNo;
 
                 if ($sonuc->susturuldu
+                    || $sonuc->yayinKapali
                     || isset($tetikleyiciGonderilenIdler[$ogrenciNo])
                     || isset($zamanlanmisBekleyenIdler[$ogrenciNo])
                 ) {
@@ -685,9 +727,10 @@ class EvaluateDailyTriggersCommand extends Command
                 ['T3', $sayaclar['T3']],
                 ['T4', $sayaclar['T4']],
                 ['Tetiklenmedi', $sayaclar['tetiklenmedi']],
-                ['Susturuldu (silence_until)', $sayaclar['susturuldu']],
+                ['Susturuldu (silence_until) — öğrencinin kendi isteği', $sayaclar['susturuldu']],
+                ['Yayın kapalı (küresel sessizlik) — sistemin kararı', $sayaclar['yayin_kapali']],
+                ['Faz sınırı denemesi (kapalı yayına tek tetikleyici)', $sayaclar['faz_denemesi']],
                 ['Haftalık sıklık sınırında (ertelendi)', $sayaclar['siklik_sinirinda']],
-                ['Tetikleyici 72 saat sonrası sessizde (atlandı)', $sayaclar['tetikleyici_sessizde']],
                 ['72 saat yanıtsızlık — hatırlatma gerekli', $sayaclar['hatirlatma_gerekli']],
                 ['72 saat yanıtsızlık — hatırlatma zamanlandı (telefonu olan)', $sayaclar['hatirlatma_zamanlandi']],
                 ['Zamanlanmış (gönderilmemiş) mesajı var — bugün atlandı', $sayaclar['zamanlanmis_bekliyor']],
@@ -784,20 +827,21 @@ class EvaluateDailyTriggersCommand extends Command
      * üzerinden çağırıp "H:i" formatında döner — bilgi amaçlı log alanı, bkz. sınıf docblock'u.
      * `$bilgi` yoksa (profil bulunamadı) `null` döner.
      *
-     * @param ?array{preferredMessageTime: ?string, preferenceSetAt: ?string, observedTime: ?string, observedYontem: ?string} $bilgi
+     * 2026-12-30: imza sadeleşti. Beyan artık `preferred_study_time`'dan okunuyor,
+     * `preference_set_at` ve `*_yontem` karara girmiyor (14 günlük deneme penceresi ve
+     * 4 saatlik fark eşiği silindi — bkz. resolver docblock'u), `$simdi` gereksizleşti.
+     *
+     * @param ?array{preferredStudyTime: ?string, observedTime: ?string} $bilgi
      */
-    private function etkinMesajSaati(?array $bilgi, \DateTimeImmutable $simdi): ?string
+    private function etkinMesajSaati(?array $bilgi): ?string
     {
         if (null === $bilgi) {
             return null;
         }
 
         $etkinSaat = $this->timePriorityResolver->etkinSaatHesapla(
-            null !== $bilgi['preferredMessageTime'] ? new \DateTimeImmutable($bilgi['preferredMessageTime']) : null,
-            null !== $bilgi['preferenceSetAt'] ? new \DateTimeImmutable($bilgi['preferenceSetAt']) : null,
+            null !== $bilgi['preferredStudyTime'] ? PreferredStudyTime::from($bilgi['preferredStudyTime']) : null,
             null !== $bilgi['observedTime'] ? new \DateTimeImmutable($bilgi['observedTime']) : null,
-            null !== $bilgi['observedYontem'] ? GozlemYontemi::from($bilgi['observedYontem']) : null,
-            $simdi,
         );
 
         return $etkinSaat?->format('H:i');

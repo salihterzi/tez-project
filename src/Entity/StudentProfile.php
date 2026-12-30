@@ -106,17 +106,19 @@ class StudentProfile
     private ?EnrollmentMotivation $enrollmentMotivation = null;
 
     /**
-     * Öğrencinin kesin saat olarak beyan ettiği tercih edilen mesaj saati —
-     * {@see self::$preferredStudyTime}'ın kaba kategorisinden (Sabah/Akşam/Gece/Değişken) ayrı,
-     * tam saat (örn. "21:00"). Set edildiğinde {@see self::$preferenceSetAt} otomatik
-     * güncellenir (bkz. {@see self::setPreferredMessageTime()}) — {@see
-     * \App\Service\MessageTimePriorityResolver}'daki 2 haftalık deneme penceresi buradan
-     * hesaplanır.
+     * {@see self::$preferredStudyTime}'ın en son ne zaman set edildiği.
+     *
+     * 2026-12-30: KARDEŞ KOLON `preferred_message_time` SİLİNDİ. O kolon, beyan edilen
+     * dilimin `temsilciSaat()` ile saate çevrilmiş kopyasıydı — aynı bilgiyi taşıyan ikinci
+     * bir kaynak, yani bu projede üç kez yaşanmış "elle tutulan kopya kaynağından sapar"
+     * hatasının aynı sınıfı. Tek yetkili kaynak artık `preferred_study_time`; saate çevrimi
+     * {@see \App\Enum\PreferredStudyTime::baslangicSaati()} yapar.
+     *
+     * BU DAMGA ARTIK MANTIK TAŞIMIYOR. 2026-12-30'a kadar
+     * {@see \App\Service\MessageTimePriorityResolver}'ın 14 günlük deneme penceresi buradan
+     * hesaplanıyordu; o pencere silindi. Alan yalnızca İZLENEBİLİRLİK için korunuyor:
+     * öğrencinin beyanını ne zaman verdiği tezde raporlanabilmeli.
      */
-    #[ORM\Column(name: 'preferred_message_time', type: 'time_immutable', nullable: true)]
-    private ?\DateTimeImmutable $preferredMessageTime = null;
-
-    /** {@see self::$preferredMessageTime}'ın en son ne zaman set edildiği — bkz. o alanın docblock'u. */
     #[ORM\Column(name: 'preference_set_at', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $preferenceSetAt = null;
 
@@ -198,6 +200,24 @@ class StudentProfile
     private bool $secenekHatirlatmasiGonderildi = false;
 
     /**
+     * Bu oturumda "bu seçenek önceki bir mesaja ait" bildiriminin gönderilip gönderilmediği
+     * (2026-12-27, `sessizlik-tasarimi-taslak.md` §3.3).
+     *
+     * {@see self::$secenekHatirlatmasiGonderildi}'den AYRI bir bütçe: biri "yazdığın metni
+     * tanımadım", öteki "tanıdım ama bu soruya ait değil" diyor. Tek bayrağa bağlansaydı bir
+     * bayat basış, öğrencinin serbest metin hakkını da harcardı.
+     *
+     * ÇIKIŞ NİYETİ BU SINIRIN DIŞINDADIR: bayat bir durdurma butonuna basış her seferinde
+     * karşılık alır ({@see \App\Enum\YanitTipi::BayatCikisNiyeti}). Bir çıkış talebini
+     * "bu oturumda zaten bir kez cevap verdim" diye yutmak, jüri oturumu 01'in S1'inde bulunan
+     * "sessizce başarısız olan çıkış" arızasının aynısı olurdu.
+     *
+     * {@see self::oturumuBaslat()} içinde sıfırlanır.
+     */
+    #[ORM\Column(name: 'bayat_basis_bildirildi', type: 'boolean', options: ['default' => false])]
+    private bool $bayatBasisBildirildi = false;
+
+    /**
      * Bu oturumu BAŞLATAN proaktif mesajın türü (2026-10-30, kullanıcı kararı) —
      * {@see self::oturumuBaslat()} ile yazılır, yani her zaman gerçekten gönderilmiş bir
      * mesajın türüdür.
@@ -252,6 +272,27 @@ class StudentProfile
     #[ORM\Column(name: 'oturumda_sayi_yazildi', type: 'boolean', options: ['default' => false])]
     private bool $oturumdaSayiYazildi = false;
 
+    /**
+     * Öğrenci bu oturumda tek başına bir ZAMAN DİLİMİ adı yazarak beyanını güncelledi mi
+     * (2026-12-30).
+     *
+     * NİÇİN {@see self::$oturumdaSayiYazildi}'DAN AYRI BİR BAYRAK: ikisi farklı tercihleri
+     * yönetiyor ve aynı hakkı paylaşmamalılar — dozunu değiştiren öğrencinin aynı oturumda
+     * saatini değiştirememesi için hiçbir gerekçe yok. Ayrı bayrakla oturum başına en fazla
+     * İKİ muaf onay mesajı üretilebilir (biri doz, biri dilim); sınırlı ve kabul edilmiş.
+     *
+     * AYNI GEREKÇE, AYNI ARIZA: onay mesajı günlük sayaçtan muaf olduğu için `Sabah → Akşam →
+     * Gece` yazan öğrenci sınırsız giden mesaj üretebilirdi — dozdaki `3 → 5 → 2 → 7`
+     * deliğinin birebir aynısı.
+     *
+     * Bilinen bedeli: yanlış dilim yazan öğrenci aynı oturumda düzeltemez; ayarı bir sonraki
+     * proaktif mesaja kadar yanlış kalır.
+     *
+     * {@see self::oturumuBaslat()} içinde sıfırlanır.
+     */
+    #[ORM\Column(name: 'oturumda_dilim_yazildi', type: 'boolean', options: ['default' => false])]
+    private bool $oturumdaDilimYazildi = false;
+
 
     // --- M1 (engel teşhisi) veri alanları — Engel_Teshisi_Mesaj_Sablonu.docx "Toplanacak
     // Veri Alanları" tablosu (barrier_type zaten current_state'in üstünde last_barrier_type
@@ -305,11 +346,19 @@ class StudentProfile
      * için bu ayrımın önemi yok ({@see \App\Enum\Phase::sinavOncesiMi()} ikisini de aynı
      * "sınav öncesi" davranışına indirger); ayrım yalnızca gözlem verisi için var.
      *
-     * Her saat kolonunun yanında, o tahminin {@see \App\Enum\GozlemYontemi::SecenekBBireysel}
-     * (öğrencinin kendi etkileşiminden) mi yoksa {@see \App\Enum\GozlemYontemi::SecenekAFallback}
-     * (popülasyon ortalaması) mı türediğini tutan bir `*_yontem` kolonu vardır — bunu da PHP
-     * YAZMAZ, Python aynı turda birlikte yazar. {@see \App\Service\MessageTimePriorityResolver}
-     * gözlenen saatin tercihin önüne geçip geçemeyeceğine bu etikete göre karar verir.
+     * Her saat kolonunun yanında, o değerin ZİNCİRİN HANGİ KADEMESİNDEN geldiğini tutan bir
+     * `*_yontem` kolonu vardır (bkz. {@see \App\Enum\GozlemYontemi} — dört kademe); bunu da PHP
+     * YAZMAZ, Python aynı turda birlikte yazar.
+     *
+     * 2026-12-30 — İKİ DEĞİŞİKLİK:
+     * 1. Kolonlar artık dakika hassasiyetli bir SAAT değil, DİLİMİN BAŞLANGIÇ SAATİNİ tutar:
+     *    yalnızca 09:00 / 12:00 / 17:00 / 22:00 görülmelidir. Dilim sınırlarının tek sahibi
+     *    `python/dilim.py`'dir; PHP sınırları bilmez, yalnızca bu dört saati bilir
+     *    ({@see \App\Enum\PreferredStudyTime::baslangicSaati()}).
+     * 2. {@see \App\Service\MessageTimePriorityResolver} bu etiketi ARTIK OKUMUYOR. Gözlenen
+     *    değer yalnızca beyan yokken kullanıldığı için hangi kademeden geldiğinin kararla
+     *    ilgisi kalmadı. Etiket, beyana "güncelleyelim mi" ÖNERİSİ yapılıp yapılamayacağının
+     *    girdisidir ({@see \App\Enum\GozlemYontemi::beyanaOneriYapabilirMi()}, akış İP-E).
      */
     #[ORM\Column(name: 'observed_time_window_normal', type: 'time_immutable', nullable: true)]
     private ?\DateTimeImmutable $observedTimeWindowNormal = null;
@@ -318,7 +367,7 @@ class StudentProfile
         name: 'observed_time_window_normal_yontem',
         enumType: GozlemYontemi::class,
         nullable: true,
-        columnDefinition: "ENUM('secenek_a_fallback','secenek_b_bireysel') DEFAULT NULL",
+        columnDefinition: "ENUM('secenek_a_fallback','secenek_b_bireysel','secenek_b_donem','secenek_b_onceki') DEFAULT NULL",
     )]
     private ?GozlemYontemi $observedTimeWindowNormalYontem = null;
 
@@ -330,7 +379,7 @@ class StudentProfile
         name: 'observed_time_window_ara_sinav_oncesi_yontem',
         enumType: GozlemYontemi::class,
         nullable: true,
-        columnDefinition: "ENUM('secenek_a_fallback','secenek_b_bireysel') DEFAULT NULL",
+        columnDefinition: "ENUM('secenek_a_fallback','secenek_b_bireysel','secenek_b_donem','secenek_b_onceki') DEFAULT NULL",
     )]
     private ?GozlemYontemi $observedTimeWindowAraSinavOncesiYontem = null;
 
@@ -342,7 +391,7 @@ class StudentProfile
         name: 'observed_time_window_final_oncesi_yontem',
         enumType: GozlemYontemi::class,
         nullable: true,
-        columnDefinition: "ENUM('secenek_a_fallback','secenek_b_bireysel') DEFAULT NULL",
+        columnDefinition: "ENUM('secenek_a_fallback','secenek_b_bireysel','secenek_b_donem','secenek_b_onceki') DEFAULT NULL",
     )]
     private ?GozlemYontemi $observedTimeWindowFinalOncesiYontem = null;
 
@@ -542,9 +591,21 @@ class StudentProfile
         return $this->preferredStudyTime;
     }
 
-    public function setPreferredStudyTime(?PreferredStudyTime $preferredStudyTime): static
+    /**
+     * Beyan edilen dilimi yazar ve {@see self::$preferenceSetAt} damgasını vurur.
+     *
+     * 2026-12-30: damga vurma işi, silinen `setPreferredMessageTime()`'dan BURAYA taşındı —
+     * beyanın tek yetkili kaynağı artık bu alan. `null` yazılırsa damga da temizlenir.
+     *
+     * `$simdi` isteğe bağlıdır ama DÖNEM SİMÜLASYONUNDA geçilmelidir: gerçek saate bağlı
+     * kalan bir damga, simüle edilmiş takvimde anlamsız bir tarih üretir (aynı sebeple
+     * 2026-12-10'da eklenmişti). `null` geçilirse gerçek zamana düşer.
+     */
+    public function setPreferredStudyTime(?PreferredStudyTime $preferredStudyTime, ?\DateTimeImmutable $simdi = null): static
     {
         $this->preferredStudyTime = $preferredStudyTime;
+        $this->preferenceSetAt = null !== $preferredStudyTime ? ($simdi ?? new \DateTimeImmutable()) : null;
+        $this->touch();
 
         return $this;
     }
@@ -581,32 +642,6 @@ class StudentProfile
     public function setEnrollmentMotivation(?EnrollmentMotivation $enrollmentMotivation): static
     {
         $this->enrollmentMotivation = $enrollmentMotivation;
-
-        return $this;
-    }
-
-    public function getPreferredMessageTime(): ?\DateTimeImmutable
-    {
-        return $this->preferredMessageTime;
-    }
-
-    /**
-     * `null` dışında bir değer set edildiğinde {@see self::$preferenceSetAt} otomatik olarak
-     * "şimdi"ye güncellenir (2 haftalık deneme penceresi buradan hesaplanır) — ayrıca elle set
-     * edilmesi gerekmez. `null` set edilirse zaman damgası da temizlenir.
-     */
-    /**
-     * `$simdi` (2026-12-10): `preference_set_at`, {@see \App\Service\MessageTimePriorityResolver}'ın
-     * 14 GÜNLÜK DENEME PENCERESİNİ hesapladığı damga — yani mantık taşıyor, denetim damgası
-     * değil. Dönem simülasyonunda gerçek saate bağlı kalırsa pencere hiç kapanmaz ve
-     * "gözlenen saat tercihi ezer" dalı hiç çalışmaz. `null` geçilirse gerçek zamana düşer
-     * (geriye dönük uyumluluk).
-     */
-    public function setPreferredMessageTime(?\DateTimeImmutable $preferredMessageTime, ?\DateTimeImmutable $simdi = null): static
-    {
-        $this->preferredMessageTime = $preferredMessageTime;
-        $this->preferenceSetAt = null !== $preferredMessageTime ? ($simdi ?? new \DateTimeImmutable()) : null;
-        $this->touch();
 
         return $this;
     }
@@ -1099,11 +1134,13 @@ class StudentProfile
         $this->oturumId = bin2hex(random_bytes(16));
         // "Oturumda bir kez" kuralına tabi bildirimler yeni oturumda yeniden hak kazanır.
         $this->secenekHatirlatmasiGonderildi = false;
+        $this->bayatBasisBildirildi = false;
         $this->akisTamamlandiBildirildi = false;
         $this->gunlukSinirBildirildiAt = null;
         // Tercih değişikliği hakkı da oturum başına: yeni oturumda yeniden kazanılır
         // (2026-10-30, kullanıcı kararı — bkz. {@see self::$oturumdaSayiYazildi}).
         $this->oturumdaSayiYazildi = false;
+        $this->oturumdaDilimYazildi = false;
         $this->touch();
 
         return $this;
@@ -1132,9 +1169,35 @@ class StudentProfile
         return $this;
     }
 
+    public function oturumdaDilimYazildiMi(): bool
+    {
+        return $this->oturumdaDilimYazildi;
+    }
+
+    public function dilimYazildiginiKaydet(): static
+    {
+        $this->oturumdaDilimYazildi = true;
+        $this->touch();
+
+        return $this;
+    }
+
     public function secenekHatirlatmasiGonderildiMi(): bool
     {
         return $this->secenekHatirlatmasiGonderildi;
+    }
+
+    public function bayatBasisBildirildiMi(): bool
+    {
+        return $this->bayatBasisBildirildi;
+    }
+
+    public function bayatBasisBildirildiginiKaydet(): static
+    {
+        $this->bayatBasisBildirildi = true;
+        $this->touch();
+
+        return $this;
     }
 
     public function secenekHatirlatmasiniKaydet(): static

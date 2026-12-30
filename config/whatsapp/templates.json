@@ -105,6 +105,111 @@
     ]
   },
   {
+    "name": "hatirlatma_72_saat_aksiyon_v2_gy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Selam {{1}} 🙂 Birkaç gün önceki soru hâlâ açık — e-kampüste ders çalışmaya ne dersin?",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet Yılmaz"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Evet"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "1 hafta sonra"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Mesaj göndermeyin"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "hatirlatma_72_saat_aksiyon_v2_yy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, birkaç gün önceki soru hâlâ açık. E-kampüste ders çalışmak ister misiniz?",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet Yılmaz"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Evet"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "1 hafta sonra"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Mesaj göndermeyin"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "hatirlatma_72_saat_aksiyon_v2_iy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, birkaç gün önceki soru hâlâ açık, hiç acelesi yok. E-kampüste ders çalışmak ister misiniz?",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet Yılmaz"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Evet"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "1 hafta sonra"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Mesaj göndermeyin"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "name": "m1_acilis_t2_v3_gy",
     "language": "tr",
     "category": "MARKETING",
@@ -909,6 +1014,111 @@
           {
             "type": "QUICK_REPLY",
             "text": "Daha sonra"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "tetikleyici_t1_normal_v3_v3_gy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Selam {{1}}, birkaç kez yazdım ama henüz başlayamamışsın — sorun değil 🙂 En çok hangisi engel oluyor?",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet Yılmaz"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Zamanım yok"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "İçerik zor"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Motivasyonum düşük"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "tetikleyici_t1_normal_v3_v3_yy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, birkaç kez yazdık ama henüz başlamamışsınız. Sizce en çok hangisi engel oluyor?",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet Yılmaz"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Zamanım yok"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "İçerik zor"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Motivasyonum düşük"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "tetikleyici_t1_normal_v3_v3_iy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, birkaç kez yazdık ama henüz başlamamışsınız; bu gayet olağan. Sizce en çok hangisi engel oluyor?",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet Yılmaz"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Zamanım yok"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "İçerik zor"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Motivasyonum düşük"
           }
         ]
       }
@@ -2616,99 +2826,6 @@
     ]
   },
   {
-    "name": "tanitim_t0_v1_gy",
-    "language": "tr",
-    "category": "MARKETING",
-    "components": [
-      {
-        "type": "BODY",
-        "text": "Selam {{1}}! Biz Yönetim Bilişim Sistemleri Bölümü'nden yazıyoruz 👋 Kişisel iletişim formunu doldururken WhatsApp'tan hatırlatma almayı işaretlemiştin, o yüzden buradayız. Dönem boyunca ara ara kısa bir ders çalışma hatırlatması göndereceğiz — haftada birden fazla değil. İstemediğin an \"Mesaj göndermeyin\" demen yeterli, hemen keseriz 🙂",
-        "example": {
-          "body_text": [
-            [
-              "Ahmet"
-            ]
-          ]
-        }
-      },
-      {
-        "type": "BUTTONS",
-        "buttons": [
-          {
-            "type": "QUICK_REPLY",
-            "text": "Tamam"
-          },
-          {
-            "type": "QUICK_REPLY",
-            "text": "Mesaj göndermeyin"
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "name": "tanitim_t0_v1_yy",
-    "language": "tr",
-    "category": "MARKETING",
-    "components": [
-      {
-        "type": "BODY",
-        "text": "Merhaba {{1}}, biz Yönetim Bilişim Sistemleri Bölümü'nden yazıyoruz 👋 Kişisel iletişim formunu doldururken WhatsApp'tan hatırlatma almayı işaretlemiştiniz. Dönem boyunca ara ara kısa bir ders çalışma hatırlatması göndereceğiz — haftada birden fazla değil. Dilediğiniz an \"Mesaj göndermeyin\" demeniz yeterli 🙂",
-        "example": {
-          "body_text": [
-            [
-              "Ahmet"
-            ]
-          ]
-        }
-      },
-      {
-        "type": "BUTTONS",
-        "buttons": [
-          {
-            "type": "QUICK_REPLY",
-            "text": "Tamam"
-          },
-          {
-            "type": "QUICK_REPLY",
-            "text": "Mesaj göndermeyin"
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "name": "tanitim_t0_v1_iy",
-    "language": "tr",
-    "category": "MARKETING",
-    "components": [
-      {
-        "type": "BODY",
-        "text": "Merhaba {{1}}, biz Yönetim Bilişim Sistemleri Bölümü'nden yazıyoruz 👋 Kişisel iletişim formunda WhatsApp'tan hatırlatma almayı işaretlemiştiniz. Dönem boyunca kısa hatırlatmalar göndereceğiz — haftada en fazla bir. Durdurmak için \"Mesaj göndermeyin\" demeniz yeterli 🙂",
-        "example": {
-          "body_text": [
-            [
-              "Ahmet"
-            ]
-          ]
-        }
-      },
-      {
-        "type": "BUTTONS",
-        "buttons": [
-          {
-            "type": "QUICK_REPLY",
-            "text": "Tamam"
-          },
-          {
-            "type": "QUICK_REPLY",
-            "text": "Mesaj göndermeyin"
-          }
-        ]
-      }
-    ]
-  },
-  {
     "name": "gunluk_kontrol_duz_v3_gy",
     "language": "tr",
     "category": "MARKETING",
@@ -2877,18 +2994,17 @@
     ]
   },
   {
-    "name": "tanitim_t0_v2_gy",
+    "name": "gunluk_kontrol_ovgu_v4_gy",
     "language": "tr",
     "category": "MARKETING",
     "components": [
       {
         "type": "BODY",
-        "text": "Selam {{1}}! Biz Yönetim Bilişim Sistemleri Bölümü'nden yazıyoruz 👋 Kişisel iletişim formunu doldururken WhatsApp'tan hatırlatma almayı işaretlemiştin, o yüzden buradayız. Hatırlatmalar, ankette belirttiğin çalışma günlerine göre gelecek — {{2}}. Arada bir de kısa bir durum sorusu gelebilir. İstemediğin an \"Mesaj göndermeyin\" demen yeterli, hemen keseriz 🙂",
+        "text": "Selam {{1}}, son mesajımızdan sonra göz atmışsın — güzel 💪 Devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsin. Not: sıklığı değiştirmek istersen haftada kaç gün istediğini (1-7 arası) yazman yeterli.",
         "example": {
           "body_text": [
             [
-              "Ahmet",
-              "haftada 4 gün"
+              "Ahmet"
             ]
           ]
         }
@@ -2897,30 +3013,26 @@
         "type": "BUTTONS",
         "buttons": [
           {
-            "type": "QUICK_REPLY",
-            "text": "Tamam"
-          },
-          {
-            "type": "QUICK_REPLY",
-            "text": "Mesaj göndermeyin"
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
           }
         ]
       }
     ]
   },
   {
-    "name": "tanitim_t0_v2_yy",
+    "name": "gunluk_kontrol_ovgu_v4_yy",
     "language": "tr",
     "category": "MARKETING",
     "components": [
       {
         "type": "BODY",
-        "text": "Merhaba {{1}}, biz Yönetim Bilişim Sistemleri Bölümü'nden yazıyoruz 👋 Kişisel iletişim formunu doldururken WhatsApp'tan hatırlatma almayı işaretlemiştiniz. Hatırlatmalar, ankette belirttiğiniz çalışma günlerinize göre gelecek — {{2}}. Arada bir de kısa bir durum sorusu gelebilir. Dilediğiniz an \"Mesaj göndermeyin\" demeniz yeterli 🙂",
+        "text": "Merhaba {{1}}, son mesajımızdan sonra göz atmışsınız — güzel. Devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: sıklığı değiştirmek isterseniz haftada kaç gün istediğinizi (1-7 arası) yazmanız yeterli.",
         "example": {
           "body_text": [
             [
-              "Ahmet",
-              "haftada 4 gün"
+              "Ahmet"
             ]
           ]
         }
@@ -2929,30 +3041,26 @@
         "type": "BUTTONS",
         "buttons": [
           {
-            "type": "QUICK_REPLY",
-            "text": "Tamam"
-          },
-          {
-            "type": "QUICK_REPLY",
-            "text": "Mesaj göndermeyin"
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
           }
         ]
       }
     ]
   },
   {
-    "name": "tanitim_t0_v2_iy",
+    "name": "gunluk_kontrol_ovgu_v4_iy",
     "language": "tr",
     "category": "MARKETING",
     "components": [
       {
         "type": "BODY",
-        "text": "Merhaba {{1}}, biz Yönetim Bilişim Sistemleri Bölümü'nden yazıyoruz 👋 Kişisel iletişim formunda WhatsApp'tan hatırlatma almayı işaretlemiştiniz. Hatırlatmalar, ankette kendiniz belirttiğiniz çalışma günlerine göre gelecek — {{2}}. Sıklığı siz belirlersiniz; arada bir de kısa bir durum sorusu gelebilir. Durdurmak için \"Mesaj göndermeyin\" demeniz yeterli 🙂",
+        "text": "Merhaba {{1}}, son mesajımızdan sonra göz atmışsınız — güzel. Kendi hızınızda devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: sıklığı değiştirmek isterseniz haftada kaç gün istediğinizi (1-7 arası) yazmanız yeterli.",
         "example": {
           "body_text": [
             [
-              "Ahmet",
-              "haftada 4 gün"
+              "Ahmet"
             ]
           ]
         }
@@ -2961,12 +3069,9 @@
         "type": "BUTTONS",
         "buttons": [
           {
-            "type": "QUICK_REPLY",
-            "text": "Tamam"
-          },
-          {
-            "type": "QUICK_REPLY",
-            "text": "Mesaj göndermeyin"
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
           }
         ]
       }
@@ -3051,6 +3156,174 @@
           {
             "type": "QUICK_REPLY",
             "text": "Tamam"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gunluk_kontrol_duz_v4_gy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Selam {{1}}, bugün çalışma günlerinden biri 🙂 Hazır olduğunda aşağıdaki butondan e-kampüs'e geçebilirsin. Not: haftada kaç gün mesaj istediğini (1-7 arası) ya da hangi vakti tercih ettiğini (Sabah, Öğleden sonra, Akşam, Gece) yazman yeterli.",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gunluk_kontrol_duz_v4_yy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, bugün çalışma günlerinizden biri. Hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: haftada kaç gün mesaj istediğinizi (1-7 arası) ya da hangi vakti tercih ettiğinizi (Sabah, Öğleden sonra, Akşam, Gece) yazmanız yeterli.",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gunluk_kontrol_duz_v4_iy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, bugün çalışma günlerinizden biri. Kendi hızınızda, hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: haftada kaç gün mesaj istediğinizi (1-7 arası) ya da hangi vakti tercih ettiğinizi (Sabah, Öğleden sonra, Akşam, Gece) yazmanız yeterli.",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gunluk_kontrol_ovgu_v5_gy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Selam {{1}}, son mesajımızdan sonra göz atmışsın — güzel 💪 Devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsin. Not: haftada kaç gün mesaj istediğini (1-7 arası) ya da hangi vakti tercih ettiğini (Sabah, Öğleden sonra, Akşam, Gece) yazman yeterli.",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gunluk_kontrol_ovgu_v5_yy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, son mesajımızdan sonra göz atmışsınız — güzel. Devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: haftada kaç gün mesaj istediğinizi (1-7 arası) ya da hangi vakti tercih ettiğinizi (Sabah, Öğleden sonra, Akşam, Gece) yazmanız yeterli.",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gunluk_kontrol_ovgu_v5_iy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, son mesajımızdan sonra göz atmışsınız — güzel. Kendi hızınızda devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: haftada kaç gün mesaj istediğinizi (1-7 arası) ya da hangi vakti tercih ettiğinizi (Sabah, Öğleden sonra, Akşam, Gece) yazmanız yeterli.",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
           }
         ]
       }

@@ -4,6 +4,7 @@ namespace App\Service;
 
 use App\Entity\StudentProfile;
 use App\Enum\BarrierType;
+use App\Enum\DilimKaynagi;
 use App\Enum\EngagementTrigger;
 use App\Enum\FlowStep;
 use App\Enum\Hatirlatma72SaatResponse;
@@ -209,22 +210,28 @@ class EngagementFlowService
     }
 
     /**
-     * Kaba kategoriyi ({@see PreferredStudyTime}) hem kendi alanına, hem de ({@see
-     * PreferredStudyTime::temsilciSaat()} üzerinden) {@see MessageTimePriorityResolver}'ın
-     * kullandığı kesin saat alanına ({@see StudentProfile::setPreferredMessageTime()}) yazar —
-     * kullanıcı kararı: ayrı bir "kesin saat" sorusu yerine mevcut 3 seçenekli soru temsilci
-     * saate eşlenir (bkz. proje notları, bu akış şu an yalnızca "zaman" engeli + "haftada 1 kısa
-     * oturum" dalında tetikleniyor).
+     * Beyan edilen dilimi ({@see PreferredStudyTime}) profile yazar.
+     *
+     * 2026-12-30: ikinci yazım (`setPreferredMessageTime($saat->temsilciSaat(), ...)`)
+     * KALDIRILDI — `preferred_message_time` kolonu silindi, tek yetkili kaynak
+     * `preferred_study_time`. Saate çevrimi gönderim anında
+     * {@see PreferredStudyTime::baslangicSaati()} yapar; ayrıca gönderim saati artık dilimin
+     * TEMSİLCİSİ değil BAŞI'dır (plan §2.1). `preference_set_at` damgasını artık
+     * {@see StudentProfile::setPreferredStudyTime()} vuruyor.
+     *
+     * `$simdi` hâlâ geçiliyor: damga dönem simülasyonunda gerçek saate bağlı kalmamalı.
      */
     public function zamanSaatYanitiIsle(StudentProfile $profile, PreferredStudyTime $saat, Persona $persona, \DateTimeImmutable $simdi): FlowOutcome
     {
-        $profile->setPreferredStudyTime($saat);
-        // `$simdi` zorunlu (2026-12-10): `preference_set_at` 14 günlük deneme penceresini
-        // belirliyor, yani mantık taşıyor — gerçek saate bağlı bırakılamaz (dönem simülasyonu).
-        $profile->setPreferredMessageTime($saat->temsilciSaat(), $simdi);
+        $profile->setPreferredStudyTime($saat, $simdi);
         $profile->setPendingFlowStep(null);
 
-        return new FlowOutcome(EngagementFlowMessages::zamanSaatKapanis($persona), null, WhatsAppTemplate::ZamanSaatKapanis);
+        return new FlowOutcome(
+            EngagementFlowMessages::zamanSaatKapanis($persona),
+            null,
+            WhatsAppTemplate::ZamanSaatKapanis,
+            dilimKaynagi: DilimKaynagi::Buton,
+        );
     }
 
     public function zamanDonusSuresiYanitiIsle(StudentProfile $profile, ZamanDonusSuresi $yanit, \DateTimeImmutable $now, Persona $persona): FlowOutcome

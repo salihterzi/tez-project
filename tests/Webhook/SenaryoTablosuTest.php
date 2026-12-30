@@ -337,7 +337,9 @@ final class SenaryoTablosuTest extends WebTestCase
             [
                 // 2026-12-08: "Gece" ankete eklendi. `fromButonMetni()` = `tryFrom()` olduğu
                 // için akışta BUTON olarak sunulmasa da YAZILDIĞINDA kabul edilir ve
-                // preferred_message_time 23:00 olur. Önceden tanınmıyordu (seçenek hatırlatması).
+                // beyan Gece olur, gönderim saati 22:00 (dilimin başı). Önceden tanınmıyordu
+                // (seçenek hatırlatması). 2026-12-30: `preferred_message_time` kolonu silindi
+                // ve temsilci saat (23:00) yerine dilim başı (22:00) kullanılıyor.
                 'no' => '21b', 'grup' => 'M1 · Zaman',
                 'durum' => 'ZAMAN_GUN_SAATI_BEKLENIYOR — buton değil, YAZILMIŞ "Gece"',
                 'girdi' => 'Gece',
@@ -770,7 +772,7 @@ final class SenaryoTablosuTest extends WebTestCase
                 gunluk_sinir_bildirildi_at = NULL, daily_message_count = 0, daily_message_at = NULL,
                 oturum_kaynagi = NULL, oturum_id = NULL, last_barrier_type = NULL,
                 last_barrier_type_set_at = NULL, weekly_hours_available = NULL,
-                enrollment_motivation = NULL, preferred_study_time = NULL, preferred_message_time = NULL,
+                enrollment_motivation = NULL, preferred_study_time = NULL,
                 time_barrier_choice = NULL, difficulty_barrier_choice = NULL, difficulty_note_text = NULL,
                 motivation_barrier_choice = NULL
              WHERE student_id = ?",

@@ -1,5 +1,27 @@
 # TODO
 
+## 🕐 Zamanlama dilim tasarımı — 2026-12-30
+
+| # | İş | Durum |
+|---|---|---|
+| ~~Z1~~ | ✅ **TAMAM (2026-12-30)** — imaj kuruldu, konteyner recreate edildi, cron doğrulandı. ~~`docker compose build python` GEREKLİ~~ — `docker/python/crontab` güncellendi ama imaja gömülü (`Dockerfile:105-109`). Yapılmadan konteynerdeki cron hâlâ **emekli** `mesaj_zamanlamasi_hibrit.py`'yi çağırır ve `observed_time_window_*`'a dakika hassasiyetli değerler yazar. Doğrulandı: `docker compose exec python grep -c dilim /etc/crontabs/root` → eşleşme yok. | **acil** |
+| ~~Z2~~ | ✅ **TAMAM (2026-12-30)** — `--zorla` koşuldu, 53.431 satır güncellendi, bekçi sorgusu temiz; pencere dışı öğrenci 5.257 → **0**. ~~Yöntem geçişi elle tetiklenmeli~~ — üretim kolonlarında hâlâ eski yöntemin değerleri var (15:47, 13:49 …). Haftalık kapı "kolon boş mu" diye bakıyor, "hangi yöntemle üretilmiş" diye değil. Bir kez: `docker compose exec python python mesaj_zamanlamasi_dilim.py --zorla`. Sonra bekçi sorgusu temiz çıkmalı. | **acil** |
+| Z3 | **`python/betikler/` + `python/dilim.py` + `python/mesaj_zamanlamasi_dilim.py` commit edilmeli** — bu oturumda iki betik zaten untracked oldukları için kayboldu. | **acil** |
+| Z4 | **İP-E (sapma varyantı) yazılmadı** — SIRALAMA TERSİNE ÇEVRİLDİ (2026-12-30): kalıcı not (Z5) hem daha geniş kapsamlı hem çok daha ucuz olduğu için önce o yapıldı. Tasarımı karara bağlandı: soru dönemde en fazla 2 kez, kabul ederse yeniden kurulur, reddederse dilimi değişince yeniden kurulur, yanıt vermezse bir daha sorulmaz; üç yeni kolon + üç yeni şablon gerekiyor. — `zaman_guncelleme_durumu` kolonu yok. Öneri bayrağı hesaplanıyor ama yalnızca ekrana yazılıyor: koşumda **10.615 öğrenci** eşiği geçti (n ≥ 10, normal_hafta). Bu akış olmadan "ezme yerine öneri" tasarımının ÖNERİ yarısı eksik. | yapılacak |
+| ~~Z5~~ | ✅ **KOD TAMAM (2026-12-30)** — self-servis dalı, ayrı oturum bayrağı, kaynak ayrımı, `YanitTipi::DilimAdi`, 9 uçtan uca test. **AMA ŞABLONLAR META'YA GÖNDERİLMEDİ.** | kısmi |
+| **Z5b** | **Altı şablon Meta'ya yüklenmeli** — `gunluk_kontrol_duz_v4_{gy,yy,iy}` ve `gunluk_kontrol_ovgu_v5_{gy,yy,iy}`. `templates.json`'a eklendi (108 kayıt) ama `app:create-templates` ÇALIŞTIRILMADI: Meta'da kalıcı değişiklik. Onay PENDING bekleyecek; onaylanmadan Günlük Kontrol kanalı **gönderemez** (kod `_v4`/`_v5` adını kullanıyor, Meta'da henüz yok). Eski `_v3`/`ovgu_v4` SİLİNMEMELİ (ad 4 hafta kilitli). | **acil** |
+| **Z5c** | **Zorluk notu çakışması izleniyor** — `logger->warning` kondu: not adımı açıkken tam metin dilim adı gelirse düşer. Pilotta düşerse yönlendirme kuralı yazılacak, düşmezse hiç yazılmayacak. | izlenecek |
+| Z6 | **İP-D (anket formu hizalaması)** — form "Sabah (06:00–12:00)" diyor, tasarım 09:00–12:00. Beyan esas olduğu için öğrencinin ne beyan ettiğini doğru bilmesi gerekiyor. Etik kurul dosyası kapanmadan. | yapılacak |
+| Z6b | **Doz boşken 7 gün bir KARAR DEĞİL, yan ürün** — `kisisellestirilmisGunListesi()` kırpma yapmıyor ve gün modeli herkese 7 günü yazıyor, yani anketi doldurmamış öğrenci Günlük Kontrol'ü HER GÜN alıyor. Haftalık tetikleyici tavanı sabit 1 iken orantısız. Varsayılan beyan edilsin (3 gün gibi) ya da bilinçli olarak 7'de bırakılsın — ama karar olarak kayda geçsin. | karar bekliyor |
+| Z7 | **Gün modeli sınav günlerinden etkileniyor mu** — `mesaj_zamanlamasi_gun_hibrit.py` aynı `oznitelik_olustur()`'u kullanıyor ama `sinav_gunlerini_haric_tut` geçmiyor (varsayılan `False`, davranış değişmedi). Sınav günü yoğunluğu gün dağılımını da kaydırıyor olabilir; ölçülmeli. | karar bekliyor |
+| Z8 | **İP-F'in yan etkisi tezde raporlanmalı** — sınav günleri elenince dönemde hiç birimi olmayan öğrenci 3.991'den **6.393'e** çıktı (%7,5 → %12,0). Yalnızca sınav günlerinde etkinliği olan ~2.400 öğrenci kişiselleştirmeyi tamamen kaybediyor. Alternatif (sınav günü verisini son çare olarak kullanmak) değerlendirilmedi. | yazılacak |
+| Z9 | **`saat_tahmini_gecmisi` artık yazılmıyor** — tek yazıcısı emekli betikti. Tablo duruyor ve (2027,1) için kaynağı silinmiş 160.293 satır taşıyor. Yeni tablo `dilim_tahmini_gecmisi` `hesap_surumu` ile sürümlü. Eski tablo arşivlenecek mi, bırakılacak mı? | karar bekliyor |
+| Z10 | **`GECMIS_BIRAKMA_ESIGI` pilotta işlevsiz kalabilir** — yalnızca geçen yıl kaydı olan öğrencilerde iş görür; koşumda **0 öğrenci** devralınabilir kayıt taşıyordu ((2023,2) verisi yok). Şubat–Haziran 2026 verisi (veri talebi kalem 1) gelmezse zincir fiilen dört kademeye iner. | izlenecek |
+| Z12 | **`yedek_saat_20261230` tablosu** — geçiş öncesi değerlerin yedeği; Doctrine'in bilmediği bir tablo. Doğrulama bitti, bırakılacak mı düşürülecek mi? | karar bekliyor |
+| Z11 | **`dilim_esigi.py` / `dilim_kayma.py` kalibrasyon statüsünde** — cron'a girmez, üç kez koşar (şimdi, 2026 verisi gelince, pilot bitince). `SORMA_MIN_BIRIM` ve `GECMIS_BIRAKMA_ESIGI` elle taşınır; iki yerde elle tutulan değer = sapma riski. | kural |
+
+---
+
 ## ⏳ Takip bekleyen — 2026-11-10
 
 | # | İş | Durum |
@@ -8,7 +30,7 @@
 | 1 | **`tanitim_t0_v2_{gy,yy,iy}` onayı** — Meta'da PENDING. Onaylanmadan `app:send-tanitim` çalışmaz. `tanitim_t0_v1` silindiği için geri dönüş seçeneği YOK; beklemek gerekiyor. | bekliyor |
 | 2 | **Meta jetonu KALICI hâle getirilmeli — pilot tarihi yüzünden sert kısıt.** Mevcut jeton 2027-02-06'da doluyor, dönem 2027-02-23'te başlıyor: 14 haftalık pilot bu jetonla başlatılamaz bile. Kalıcı çözüm: Business Settings → System Users → yeni system user → bu WABA'ya (`1711564713880136`) ve app'e (`1089961696864700`) varlık izni → Generate New Token → **Expiration: Never** + `whatsapp_business_messaging` ve `whatsapp_business_management` izinleri. API'den yapılamıyor: mevcut jetonda `business_management` izni yok. | acil |
 | 3 | **Jeton bitişini haber veren kontrol yok** — dispatcher hatayı loglayıp geçiyor. Basit bir sağlık kontrolü gerekiyor. | yapılacak |
-| 4 | ~~`gunSayisiGuncellendi()` metni~~ → **TAMAM (2026-11-10)**: "çalışma günü sayısı" oldu; `templates.docx` Bölüm 6 da hizalandı. Kalan: aynı terim tutarsızlığı `gunluk_kontrol_duz/ovgu_v3` şablonlarında var ama onlar PROAKTİF — düzeltmek için `_v4` sürümü + 6 yeni şablon gerekiyor (149 slot boş, karşılanabilir). | ✅ / kısmi |
+| 4 | ~~`gunSayisiGuncellendi()` metni~~ → **TAMAM (2026-11-10)**: "çalışma günü sayısı" oldu; `templates.docx` Bölüm 6 da hizalandı. Kalan kısım da **KAPANDI (2026-12-28)**: `gunluk_kontrol_duz_v3_*` zaten "çalışma günlerinden biri" diyor; `ovgu` ise `_v4`'e çıkarıldı (metin, ölçtüğü tek olaya indirildi — bkz. `KARARLAR.md` 2026-12-28), 3 yeni şablon Meta'da PENDING. | ✅ |
 | 5 | **Öğrenci 2572'nin profili kirli** — 2026-11-10 12:45'te beklemiş T2 mesajı gönderildi; `pending_flow_step = TETIKLEYICI_SECENEK_YANITI_BEKLENIYOR`, haftalık sayaç 1/1. Senaryo testlerinden önce sıfırlanmalı (bkz. `senaryo-test-plani-20261107.md` temizlik adımları). | yapılacak |
 | 6 | **Kuyruk temizliği, jeton yenilemeden ÖNCE yapılmalı** — `crond` konteynerde çalıştığı için jeton geçerli olduğu anda birikmiş ne varsa gider. Bu kez 5 gün gecikmiş bir mesaj kullanıcının telefonuna gitti. | kural |
 | 7 | **Nahum-Shani (2018) ve Venkatesh (2003)** — `Degerlendirme_Tasarimi.docx` kaynakçasında anılmıyorlar; atıf verilecek mi, çıkarılacak mı? | karar bekliyor |

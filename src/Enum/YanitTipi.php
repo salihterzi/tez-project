@@ -57,6 +57,21 @@ enum YanitTipi: string
      */
     case DozRakami = 'doz_rakami';
 
+    /**
+     * Tek başına yazılmış bir ZAMAN DİLİMİ adı — "Akşam", "geceleri", "Öğleden sonra" (2026-12-30).
+     *
+     * {@see self::DozRakami} ile aynı gerekçe: kabul edilip edilmediğine BAKILMAZ. Reddedilen
+     * deneme (oturumun dilim hakkı tükenmişse, ya da açık bir akış adımı varken yazıldıysa)
+     * başka hiçbir yerde kayıtlı olmaz; ayrıca bu, saat merdiveninin kullanım ölçüsüdür —
+     * "kaç öğrenci zamanını kendi ayarlamaya çalıştı" sorusu yalnızca buradan yanıtlanır.
+     *
+     * BAYAT BASIŞTAN AYRI: dilim adları aynı zamanda M1 saat sorusunun BUTON metinleridir
+     * (Sabah/Öğle/Akşam). Geçmiş bir mesajın butonuna BASAN öğrenci bu değere değil
+     * {@see self::BayatButon}'a düşer — ayrım `$butonBasisiMi` ile yapılır. Dozda bu sorun
+     * yoktur çünkü rakamlar hiçbir butonun metni değildir.
+     */
+    case DilimAdi = 'dilim_adi';
+
     /** Hiçbirine uymayan serbest metin. */
     case SerbestMetin = 'serbest_metin';
 }

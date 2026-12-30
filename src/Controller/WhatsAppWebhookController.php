@@ -7,13 +7,16 @@ use App\Entity\ConversationMessage;
 use App\Entity\Ogrenci;
 use App\Entity\StudentProfile;
 use App\Enum\CikisOnayi;
+use App\Enum\DilimKaynagi;
 use App\Enum\FlowStep;
 use App\Enum\MesajCikisiKaynagi;
+use App\Enum\PreferredStudyTime;
 use App\Enum\ScheduledMessageKind;
 use App\Enum\SessizlikKaynagi;
 use App\Enum\WeeklyHoursKaynagi;
 use App\Enum\WeeklyHoursAvailable;
 use App\Enum\WhatsAppTemplate;
+use App\Enum\YanitTipi;
 use App\Repository\OgrenciRepository;
 use App\Repository\SentMessageLogRepository;
 use App\Repository\StudentProfileRepository;
@@ -188,7 +191,7 @@ class WhatsAppWebhookController extends AbstractController
         }
 
         if ($this->kararAgaciAktif) {
-            $this->handleKararAgaciYaniti($from, $text, $whatsappMessageId);
+            $this->handleKararAgaciYaniti($from, $text, $whatsappMessageId, \in_array($messageType, ['button', 'interactive'], true));
 
             return $this->ok();
         }
@@ -288,7 +291,7 @@ class WhatsAppWebhookController extends AbstractController
      * şablonlar için `FlowOutcome::$message` yalnızca LOG amaçlıdır, gerçekte gönderilen metin
      * Meta'daki onaylı şablonun kendi sabit body'sidir.
      */
-    private function handleKararAgaciYaniti(string $from, string $text, string $whatsappMessageId): void
+    private function handleKararAgaciYaniti(string $from, string $text, string $whatsappMessageId, bool $butonBasisiMi): void
     {
         $ogrenci = $this->ogrenciRepository->findByTelefonNumarasi($from);
         if (null === $ogrenci) {
@@ -311,18 +314,21 @@ class WhatsAppWebhookController extends AbstractController
         // GERÇEKTEN bu metni yazdığı olgusu kayda geçsin (2026-10-30, kullanıcı kararı — bkz.
         // {@see OturumMesajLoglayici}'nin docblock'u).
         // Yanıt tipi, mesaj GELDİĞİ ANDA sınıflandırılır (2026-12-27) — açık akış adımı burada
-        // hâlâ bilinen değer, router koştuktan SONRA değişmiş olabilir. Kullanılan üç testin
-        // üçü de metnin SAF fonksiyonu olduğu için erken çağrılabiliyor; `isCikisMessage()` ve
-        // `gunSayisiTalebiMi()` aşağıda ikinci kez çağrılıyor, yan etkileri yok.
+        // hâlâ bilinen değer, router koştuktan SONRA değişmiş olabilir. Kullanılan dört testin
+        // dördü de metnin SAF fonksiyonu olduğu için erken çağrılabiliyor; `isCikisMessage()`,
+        // `gunSayisiTalebiMi()` ve `zamanDilimiTalebiMi()` aşağıda ikinci kez çağrılıyor, yan
+        // etkileri yok.
         //
-        // `gunSayisiTalebiMi()` burada ADIM KAPISI OLMADAN soruluyor: kolon mesajın NE OLDUĞUNU
-        // kaydediyor, kabul edilip edilmediğini değil — reddedilen doz denemesi de ölçülmek
-        // isteniyor (bkz. YanitTipi::DozRakami).
+        // `gunSayisiTalebiMi()` ve `zamanDilimiTalebiMi()` burada ADIM KAPISI OLMADAN soruluyor:
+        // kolon mesajın NE OLDUĞUNU kaydediyor, kabul edilip edilmediğini değil — reddedilen
+        // deneme de ölçülmek isteniyor (bkz. YanitTipi::DozRakami, YanitTipi::DilimAdi).
         $yanitTipi = $this->yanitSiniflandirici->siniflandir(
             $text,
             $profil->getPendingFlowStep(),
             $this->isCikisMessage($text),
             null !== $this->gunSayisiTalebiMi($text),
+            $butonBasisiMi,
+            null !== $this->zamanDilimiTalebiMi($text),
         );
 
         $this->oturumMesajlari->gelenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $text, $whatsappMessageId, $simdi, $yanitTipi);
@@ -440,6 +446,19 @@ class WhatsAppWebhookController extends AbstractController
             return;
         }
 
+        // BAYAT ÇIKIŞ NİYETİ (2026-12-27, `sessizlik-tasarimi-taslak.md` §3.2): öğrenci geçmiş
+        // bir mesajın durdurma butonuna bastı. Basış EYLEMİ ÇALIŞTIRMAZ (akış otoritedir) ama
+        // karşılıksız da kalmaz — yol gösterilir.
+        //
+        // ÇIKIŞ İFADESİNİN HEMEN ARDINDA ve GÜNLÜK SINIRIN ÜSTÜNDE: bu bir rıza meselesi, bir
+        // sohbet alışverişi değil. Günlük sınıra takılıp sessiz kalması, S1'in bulduğu "sessizce
+        // başarısız olan çıkış" arızasını tekrarlardı. Aynı sebeple OTURUM SINIRI DA YOK.
+        if (YanitTipi::BayatCikisNiyeti === $yanitTipi) {
+            $this->bayatCikisNiyetiniBildir($profil, $ogrenci, $from, $text, $simdi);
+
+            return;
+        }
+
         // 2026-10-19 (kullanıcı kararı): haftalık gün sayısını ("Günlük kontrol" kanalının
         // hatırlatma sıklığı, bkz. ScheduledMessageKind::GunlukKontrol) öğrenci istediği an
         // SERBESTÇE güncelleyebilsin -- özel bir anahtar kelime/komut DEĞİL, bu mesajların
@@ -457,6 +476,32 @@ class WhatsAppWebhookController extends AbstractController
         $gunSayisiTalebi = null === $profil->getPendingFlowStep() ? $this->gunSayisiTalebiMi($text) : null;
         if (null !== $gunSayisiTalebi && !$profil->oturumdaSayiYazildiMi()) {
             $this->gunSayisiniGuncelle($profil, $ogrenci, $from, $gunSayisiTalebi);
+
+            return;
+        }
+
+        // SAAT SELF-SERVİSİ (2026-12-30, İP-H) — doz dalının birebir eşi: öğrenci tek başına
+        // bir dilim adı yazarak gönderim saatini kendisi ayarlar. Yetenek her Günlük Kontrol
+        // mesajında ilan ediliyor (bkz. EngagementFlowMessages::gunlukHatirlatmaDuz()).
+        //
+        // NİÇİN EZME YERİNE SELF-SERVİS: gözlem beyanı sessizce ezen mekanizma kaldırıldı
+        // (bkz. {@see \App\Service\MessageTimePriorityResolver}'ın docblock'u) — yerine
+        // öğrenciye kontrol verildi. Bu dal o kararın uygulama tarafı.
+        //
+        // AYNI üç kapı: (1) açık akış yokken — M1'in `ZamanGunSaatiBekleniyor` adımı TAM OLARAK
+        // bir dilim adı bekliyor, kapı olmazsa akışın yanıtı self-servise kaçardı; (2) oturumda
+        // bir kez; (3) günlük sayaçtan MUAF — bu bir sohbet alışverişi değil, tercih güncellemesi.
+        //
+        // DOZDAN FARKLI TEK KAPI — `!$butonBasisiMi`: dilim adları aynı zamanda M1 saat
+        // sorusunun BUTON metinleridir (Sabah/Öğle/Akşam). Geçmiş bir mesajın butonuna BASAN
+        // öğrenci bir şey yazmıyor, eski bir mesaja dokunuyor; o aşağıdaki bayat basış dalına
+        // aittir ve kendi açıklamasını orada bulur. Doz rakamları hiçbir butonun metni
+        // olmadığı için orada bu ayrım gerekmiyordu.
+        $zamanDilimiTalebi = null === $profil->getPendingFlowStep() && !$butonBasisiMi
+            ? $this->zamanDilimiTalebiMi($text)
+            : null;
+        if (null !== $zamanDilimiTalebi && !$profil->oturumdaDilimYazildiMi()) {
+            $this->zamanDiliminiGuncelle($profil, $ogrenci, $from, $zamanDilimiTalebi, $simdi);
 
             return;
         }
@@ -506,6 +551,16 @@ class WhatsAppWebhookController extends AbstractController
             return;
         }
 
+        // BAYAT BUTON (2026-12-27): durdurma niyeti taşımayan, bilinen ama bu adıma ait olmayan
+        // bir butona basılmış. Akış açık/kapalı ayrımına göre metin seçilir; OTURUMDA BİR KEZ
+        // (boştayken butonlara dokunup duran öğrenciye her dokunuşta cevap vermek yük yaratır).
+        // Çıkış niyetinden AYRI bayrak kullanılır — bkz. StudentProfile::$bayatBasisBildirildi.
+        if (YanitTipi::BayatButon === $yanitTipi) {
+            $this->bayatBasisiBildir($profil, $ogrenci, $from, $text, $simdi);
+
+            return;
+        }
+
         if (null === $profil->getPendingFlowStep()) {
             // Her akış kapanışında / oturumda YALNIZCA BİR KEZ (2026-10-28, kullanıcı kararı).
             // Bayrak, yeni bir oturum başladığında StudentProfile::oturumuBaslat() içinde
@@ -547,6 +602,28 @@ class WhatsAppWebhookController extends AbstractController
         // Yazma ise flush'tan SONRA — bkz. ProfilDegisiklikGecmisi docblock'u.
         $oncekiDoz = $profil->getWeeklyHoursAvailable();
         $oncekiSessizlik = $profil->getSilenceUntil();
+        $oncekiDilim = $profil->getPreferredStudyTime();
+
+        // ÇAKIŞMA İZLEME (2026-12-30, İP-H) — ölçülüyor, düzeltilmiyor.
+        //
+        // `ZorlukNotBekleniyor`, router'ın SERBEST METİN yutan TEK adımı: gelen her metin
+        // zorluk notu olarak kaydedilir. Günlük Kontrol mesajı ise artık "hangi vakti tercih
+        // ettiğini yazman yeterli" diyor. İkisi örtüşürse (not adımı açık + bugün gözlem günü +
+        // o gün tetikleyici mesajı yok) öğrencinin yazdığı "Akşam" SAAT DEĞİŞTİRMEZ, zorluk
+        // notu olur — öğrenci saatini değiştirdiğini sanır, değiştirmemiştir.
+        //
+        // NİÇİN DÜZELTİLMİYOR: "not adımında dilim adı gelirse self-servise yönlendir" kuralı,
+        // veri yokken eklenen bir özel durum olurdu ve zamanla çürür. Önce SIKLIĞI ölçülüyor;
+        // pilotta bu log hiç düşmezse kural hiç yazılmaz. ("Akşam" zaten anlamlı bir zorluk
+        // notu değil, yani yönlendirme güvenli — ama gerekli olduğu gösterilmeden eklenmiyor.)
+        if (FlowStep::ZorlukNotBekleniyor === $oncekiAdim && null !== $this->zamanDilimiTalebiMi($text)) {
+            $this->logger->warning('Karar ağacı: zorluk notu TAM OLARAK bir dilim adı — öğrenci saatini değiştirdiğini sanmış olabilir.', [
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+                'metin' => $text,
+                'oturumId' => $profil->getOturumId(),
+            ]);
+        }
+
         $sonuc = $this->kararAgaciRouter->yanitiIsle($profil, $text, $persona, $simdi);
 
         if (null === $sonuc) {
@@ -619,6 +696,16 @@ class WhatsAppWebhookController extends AbstractController
                 $oncekiDoz,
                 $profil->getWeeklyHoursAvailable(),
                 $sonuc->dozKaynagi,
+                $simdi,
+            );
+        }
+
+        if (null !== $sonuc->dilimKaynagi) {
+            $this->profilDegisiklikGecmisi->dilimKaydet(
+                $ogrenci->getOgrenciNo(),
+                $oncekiDilim,
+                $profil->getPreferredStudyTime(),
+                $sonuc->dilimKaynagi,
                 $simdi,
             );
         }
@@ -797,6 +884,94 @@ class WhatsAppWebhookController extends AbstractController
         $this->logger->info('Karar ağacı: öğrenci haftalık gün sayısını kendi isteğiyle güncelledi (oturumda bir kez).', [
             'ogrenciNo' => $ogrenci->getOgrenciNo(),
             'yeniDeger' => $yeniDeger->value,
+            'wamid' => $wamid,
+        ]);
+    }
+
+    /**
+     * Metin, tek başına yazılmış bir ZAMAN DİLİMİ adı mı (2026-12-30, İP-H).
+     *
+     * `gunSayisiTalebiMi()` ile AYNI disiplin: eşleşme TÜM MESAJA uygulanır, cümle içinde
+     * arama yapılmaz. `Akşam` kabul, `akşamları daha rahatım` RED. Serbest metni yorumlamak
+     * yanlış güncelleme riski taşır ve öğrencinin saatini sessizce değiştirmek, bu tasarımın
+     * tam olarak kaldırdığı şeydir.
+     *
+     * Normalizasyon {@see PreferredStudyTime::fromButonMetni()}'ne devredilmiştir: kırılmaz
+     * boşluk (U+00A0), dar boşluk, en/em dash, eksi işareti düzleşir ve Türkçe `İ`/`I` doğru
+     * küçülür (`mb_strtolower('İ')` tek bir `i` ÜRETMEZ). Çekimli biçimler de tanınır
+     * ("geceleri", "akşamları"). İkinci bir normalizasyon kopyası burada TUTULMUYOR — bu
+     * projede elle kopyalanan normalizasyon üç kez kaynağından sapmıştır.
+     *
+     * `Değişken` KABUL EDİLİR ama ilan EDİLMEZ (2026-12-30, kullanıcı kararı): yazanın niyeti
+     * açıktır ("beni bir dilime sabitleme") ve bu meşru bir beyandır — zinciri devreye sokar.
+     * Günlük mesajdaki nota beşinci seçenek olarak eklenmedi; "değişken"in ne anlama geldiğini
+     * anlatmak mesajı gereksiz uzatırdı.
+     */
+    private function zamanDilimiTalebiMi(string $text): ?PreferredStudyTime
+    {
+        return PreferredStudyTime::fromButonMetni(trim($text, " \t\n\r\0\x0B!.?"));
+    }
+
+    /**
+     * Öğrenci tek başına bir dilim adı yazarak gönderim saatini kendisi güncellediğinde
+     * (2026-12-30, İP-H) — {@see self::gunSayisiniGuncelle()}'nin birebir eşi.
+     *
+     * ÖNCE GÖNDER SONRA KAYDET: onay mesajı başarıyla gönderilmeden ne beyan ne oturum hakkı
+     * harcanır; gönderim başarısızsa öğrenci tekrar deneyebilir.
+     *
+     * SAAT NE ZAMAN YÜRÜRLÜĞE GİRER: kuyruğa girmiş bir mesaj ESKİ saatiyle gider — satırın
+     * `target_at`'i gece 02:30'da zaten hesaplanmıştır. Yeni dilim bir sonraki değerlendirmeden
+     * itibaren geçerlidir, yani en geç ertesi gün. Onay metni bunu açıkça söylüyor ki öğrenci
+     * "değişmedi" sanmasın.
+     */
+    private function zamanDiliminiGuncelle(
+        StudentProfile $profil,
+        Ogrenci $ogrenci,
+        string $from,
+        PreferredStudyTime $yeniDeger,
+        \DateTimeImmutable $simdi,
+    ): void {
+        $persona = $this->personaResolver->resolve($ogrenci);
+        $mesaj = EngagementFlowMessages::zamanDilimiGuncellendi($yeniDeger, $persona);
+
+        try {
+            $waResponse = $this->whatsAppClient->sendTextMessage($from, $mesaj);
+        } catch (\Throwable $e) {
+            $this->logger->error('Karar ağacı: dilim güncelleme onay mesajı gönderimi başarısız (istisna) — preferred_study_time güncellenmedi.', [
+                'exception' => $e,
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            ]);
+
+            return;
+        }
+
+        $wamid = $waResponse['messages'][0]['id'] ?? null;
+        if (null === $wamid) {
+            $this->logger->error('Karar ağacı: dilim güncelleme onay mesajı gönderimi başarısız (beklenmeyen WhatsApp yanıtı) — preferred_study_time güncellenmedi.', [
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+                'whatsappYaniti' => $waResponse,
+            ]);
+
+            return;
+        }
+
+        $oncekiDilim = $profil->getPreferredStudyTime();
+        $profil->setPreferredStudyTime($yeniDeger, $simdi);
+        $profil->dilimYazildiginiKaydet();
+        $this->studentProfileRepository->getEntityManager()->flush();
+        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $simdi);
+        $this->profilDegisiklikGecmisi->dilimKaydet(
+            $ogrenci->getOgrenciNo(),
+            $oncekiDilim,
+            $yeniDeger,
+            DilimKaynagi::Yazarak,
+            $simdi,
+        );
+
+        $this->logger->info('Karar ağacı: öğrenci zaman dilimini kendi isteğiyle güncelledi (oturumda bir kez).', [
+            'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            'yeniDeger' => $yeniDeger->value,
+            'gonderimSaati' => $yeniDeger->baslangicSaati()?->format('H:i') ?? 'gözleme düşer',
             'wamid' => $wamid,
         ]);
     }
@@ -1065,6 +1240,111 @@ class WhatsAppWebhookController extends AbstractController
             'donusMumkun' => $kaynak->donusMumkunMu(),
             'wamid' => $wamid,
         ]);
+    }
+
+    /**
+     * Bayat buton basışı — durdurma niyeti TAŞIMAYAN (2026-12-27).
+     *
+     * Metin akış durumuna göre seçilir: açık bir adım varsa "bekleyen soru en son mesajda",
+     * yoksa "bekleyen bir soru yok". Oturumda bir kez; bayrak
+     * {@see StudentProfile::$bayatBasisBildirildi} ve her proaktif mesajla sıfırlanır.
+     *
+     * `pending_flow_step` DEĞİŞTİRİLMEZ — bayat basış akışı ne açar ne kapatır.
+     */
+    private function bayatBasisiBildir(StudentProfile $profil, Ogrenci $ogrenci, string $from, string $text, \DateTimeImmutable $simdi): void
+    {
+        if ($profil->bayatBasisBildirildiMi()) {
+            $this->logger->info('Karar ağacı: bayat buton basışı, bildirim bu oturumda zaten gönderilmiş — sessiz kalındı.', [
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+                'metin' => $text,
+            ]);
+
+            return;
+        }
+
+        $persona = $this->personaResolver->resolve($ogrenci);
+        $mesaj = null !== $profil->getPendingFlowStep()
+            ? EngagementFlowMessages::bayatBasisAkisAcik($persona)
+            : EngagementFlowMessages::bayatBasisAkisKapali($persona);
+
+        $wamid = $this->reaktifGonder($from, $mesaj, $ogrenci, 'bayat buton bildirimi');
+        if (null === $wamid) {
+            return;
+        }
+
+        $profil->bayatBasisBildirildiginiKaydet();
+        $profil->gunlukMesajiKaydet($simdi);
+        $this->studentProfileRepository->getEntityManager()->flush();
+        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $simdi);
+
+        $this->logger->info('Karar ağacı: bayat buton basışı, bildirim gönderildi (oturumda bir kez).', [
+            'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            'persona' => $persona->value,
+            'acikAdim' => $profil->getPendingFlowStep()?->value,
+            'metin' => $text,
+            'wamid' => $wamid,
+        ]);
+    }
+
+    /**
+     * Bayat basış, DURDURMA niyeti taşıyan bir butona (2026-12-27).
+     *
+     * OTURUM SINIRI YOK ve günlük sınırın ÜSTÜNDE çağrılır: bu bir rıza meselesidir. Bir çıkış
+     * talebini "bu oturumda zaten bir kez cevap verdim" diye yutmak, jüri oturumu 01'in S1'inde
+     * bulunan arızanın aynısı olurdu.
+     *
+     * Eylem ÇALIŞTIRILMAZ — `silence_until` da `mesaj_cikisi_at` da yazılmaz. Akış otoritedir;
+     * bayat basış yalnızca yol gösteren bir karşılık doğurur.
+     */
+    private function bayatCikisNiyetiniBildir(StudentProfile $profil, Ogrenci $ogrenci, string $from, string $text, \DateTimeImmutable $simdi): void
+    {
+        $persona = $this->personaResolver->resolve($ogrenci);
+        $mesaj = EngagementFlowMessages::bayatCikisNiyeti($persona);
+
+        $wamid = $this->reaktifGonder($from, $mesaj, $ogrenci, 'bayat çıkış niyeti bildirimi');
+        if (null === $wamid) {
+            return;
+        }
+
+        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $simdi);
+
+        $this->logger->info('Karar ağacı: bayat ÇIKIŞ NİYETİ basışı — eylem uygulanmadı, yol gösterildi.', [
+            'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            'persona' => $persona->value,
+            'acikAdim' => $profil->getPendingFlowStep()?->value,
+            'metin' => $text,
+            'wamid' => $wamid,
+        ]);
+    }
+
+    /**
+     * Reaktif (şablonsuz) metin gönderir ve wamid döner; başarısızsa `null` ve hata loglanır.
+     * Üç bayat basış dalının gönderim/hata kalıbı birebir aynıydı — tek yerde toplandı.
+     */
+    private function reaktifGonder(string $from, string $mesaj, Ogrenci $ogrenci, string $ne): ?string
+    {
+        try {
+            $waResponse = $this->whatsAppClient->sendTextMessage($from, $mesaj);
+        } catch (\Throwable $e) {
+            $this->logger->error(sprintf('Karar ağacı: %s gönderilemedi (istisna).', $ne), [
+                'exception' => $e,
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            ]);
+
+            return null;
+        }
+
+        $wamid = $waResponse['messages'][0]['id'] ?? null;
+        if (null === $wamid) {
+            $this->logger->error(sprintf('Karar ağacı: %s gönderilemedi (beklenmeyen WhatsApp yanıtı).', $ne), [
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+                'whatsappYaniti' => $waResponse,
+            ]);
+
+            return null;
+        }
+
+        return $wamid;
     }
 
     /**

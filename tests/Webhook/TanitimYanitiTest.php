@@ -203,6 +203,89 @@ final class TanitimYanitiTest extends WebTestCase
         self::assertSame('serbest_metin', $this->sonGelenYanitTipi());
     }
 
+    // --- bayat basış bildirimleri (2026-12-27) -------------------------------------------
+
+    /**
+     * Bayat ÇIKIŞ NİYETİ karşılıksız kalmaz: eylem uygulanmaz ama yol gösterilir ve metin
+     * çıkış ifadesini BİREBİR içerir (eşleşme tam dizgi olduğu için en ufak fark çıkışı
+     * erişilemez kılar).
+     */
+    public function testBayatCikisNiyetineYolGosterenYanitGider(): void
+    {
+        $this->tanitimBaglamiAc();
+
+        $this->mesajGonder('Mesaj göndermeyin', 'interactive');
+
+        self::assertSame(
+            EngagementFlowMessages::bayatCikisNiyeti(Persona::GencYakinlik),
+            $this->casus->sonMetin(),
+        );
+        self::assertStringContainsString('mesaj göndermeyi durdur', $this->casus->sonMetin());
+        self::assertFalse($this->profil()->mesajCikisiIstendiMi(), 'eylem UYGULANMAZ');
+        self::assertNull($this->profil()->getSilenceUntil(), 'susturma da yazılmaz');
+    }
+
+    /**
+     * Çıkış niyeti OTURUM SINIRINDAN MUAF — bir rıza talebini "bu oturumda zaten cevap verdim"
+     * diye yutmak, S1'in bulduğu arızanın aynısı olurdu.
+     */
+    public function testBayatCikisNiyetiOturumdaBirKezIleSinirliDegildir(): void
+    {
+        $this->tanitimBaglamiAc();
+
+        $this->mesajGonder('Mesaj göndermeyin', 'interactive');
+        $this->casus->sifirla();
+        $this->mesajGonder('Mesaj göndermeyin', 'interactive');
+
+        self::assertSame(1, $this->casus->sayi(), 'ikinci basış da karşılık almalı');
+        self::assertSame(
+            EngagementFlowMessages::bayatCikisNiyeti(Persona::GencYakinlik),
+            $this->casus->sonMetin(),
+        );
+    }
+
+    /** Durdurma niyeti taşımayan bayat buton: akış kapalıyken kendi metnini alır. */
+    public function testBayatButonAkisKapaliMetniniAlir(): void
+    {
+        $this->tanitimBaglamiAc();
+
+        $this->mesajGonder('Şimdi başla', 'interactive');
+
+        self::assertSame('bayat_buton', $this->sonGelenYanitTipi());
+        self::assertSame(
+            EngagementFlowMessages::bayatBasisAkisKapali(Persona::GencYakinlik),
+            $this->casus->sonMetin(),
+        );
+    }
+
+    /** Bayat buton bildirimi OTURUMDA BİR KEZ — ikinci basışta sessiz kalınır. */
+    public function testBayatButonBildirimiOturumdaBirKez(): void
+    {
+        $this->tanitimBaglamiAc();
+
+        $this->mesajGonder('Şimdi başla', 'interactive');
+        $this->casus->sifirla();
+        $this->mesajGonder('Daha sonra', 'interactive');
+
+        self::assertSame(0, $this->casus->sayi(), 'ikinci bayat basışta sessiz kalınmalı');
+        self::assertSame('bayat_buton', $this->sonGelenYanitTipi(), 'ama kayda yine geçmeli');
+    }
+
+    /**
+     * İki bütçe AYRI: bayat basış bildirimi, serbest metne verilen "akış tamamlandı"
+     * bildiriminin hakkını harcamamalı.
+     */
+    public function testBayatBasisSerbestMetinHakkiniHarcamaz(): void
+    {
+        $this->tanitimBaglamiAc();
+
+        $this->mesajGonder('Şimdi başla', 'interactive');
+        $this->casus->sifirla();
+        $this->mesajGonder('bir şey sormak istiyorum');
+
+        self::assertSame(1, $this->casus->sayi(), 'serbest metin kendi karşılığını almalı');
+    }
+
     /**
      * Aynı değer yeniden yazıldığında İKİNCİ bir olay satırı OLUŞMAMALI: anket import'u her
      * koşumda 53 binden fazla profile aynı değeri yazıyor, koşulsuz kayıt tabloyu her gece

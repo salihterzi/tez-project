@@ -21,9 +21,13 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * veritabanına SİMÜLE zaman mı yazılıyor, yoksa hâlâ gerçek zaman mı? İki kritik alan
  * doğrulanıyor, ikisi de mantık taşıyor:
  *
- *   - `preference_set_at` → {@see \App\Service\MessageTimePriorityResolver}'ın 14 günlük
- *     deneme penceresini hesapladığı damga. Gerçek zamana bağlı kalsa pencere sıkıştırılmış
- *     koşumda hiç kapanmaz ve "gözlenen saat tercihi ezer" dalı hiç çalışmazdı.
+ *   - `preference_set_at` → beyanın ne zaman verildiği damgası.
+ *     2026-12-30 NOTU: bu damga ARTIK MANTIK TAŞIMIYOR — ona bağlı olan 14 günlük deneme
+ *     penceresi {@see \App\Service\MessageTimePriorityResolver}'dan silindi (gözlem artık
+ *     beyanı hiç ezmiyor). Test yine de duruyor: damgayı vuran kod
+ *     ({@see \App\Entity\StudentProfile::setPreferredStudyTime()}) hâlâ enjekte edilen saati
+ *     kullanmak zorunda, yoksa simüle takvimde anlamsız bir tarih yazar. Yani bu artık bir
+ *     mantık testi değil, SAAT ENJEKSİYONUNUN kendi testidir.
  *   - `silence_until` → "1 hafta sonra" yanıtının süresi. Gerçek zamana bağlı kalsa 14 haftayı
  *     dakikalara sıkıştıran bir koşumda öğrenci sonuna kadar susturulmuş kalırdı.
  */
@@ -77,12 +81,17 @@ final class SaatEnjeksiyonuTest extends WebTestCase
         $this->em->clear();
         $profil = $this->profilRepo->find(self::OGRENCI_NO);
         self::assertSame(PreferredStudyTime::Sabah, $profil->getPreferredStudyTime());
-        self::assertSame('09:00', $profil->getPreferredMessageTime()?->format('H:i'));
+
+        // 2026-12-30: `preferred_message_time` kolonu SİLİNDİ. Beyanın tek yetkili kaynağı
+        // `preferred_study_time`; saate çevrimi gönderim anında `baslangicSaati()` yapar.
+        // Eski satır `getPreferredMessageTime()` ile '09:00' bekliyordu — aynı değeri artık
+        // dilimin kendisinden doğruluyoruz.
+        self::assertSame('09:00', $profil->getPreferredStudyTime()?->baslangicSaati()?->format('H:i'));
 
         self::assertSame(
             '2027-03-15 09:00:00',
             $profil->getPreferenceSetAt()?->format('Y-m-d H:i:s'),
-            'preference_set_at SİMÜLE zamana yazılmalı — 14 günlük deneme penceresi buna bağlı',
+            'preference_set_at SİMÜLE zamana yazılmalı — damgayı setPreferredStudyTime() vuruyor',
         );
     }
 
@@ -163,7 +172,7 @@ final class SaatEnjeksiyonuTest extends WebTestCase
     {
         $this->conn->executeStatement(
             'UPDATE student_profile SET pending_flow_step = ?, silence_until = NULL,
-             preference_set_at = NULL, preferred_message_time = NULL, preferred_study_time = NULL
+             preference_set_at = NULL, preferred_study_time = NULL
              WHERE student_id = ?',
             [$adim->value, self::OGRENCI_NO],
         );

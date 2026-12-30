@@ -65,6 +65,90 @@ class StudentProfileRepository extends ServiceEntityRepository
      *
      * @return int[]
      */
+    /**
+     * Öğrenci başına, son DİNLEYEN gelen mesajın tarihi — küresel sessizlik kuralının girdisi
+     * (2026-12-27, `sessizlik-tasarimi-taslak.md` §1.2-1.3).
+     *
+     * "Dinleyen" = `oturum_mesaji.yanit_tipi` bu üç değerden biri: `gecerli_secenek`,
+     * `serbest_metin`, `doz_rakami`. Bayat basışlar (`bayat_buton`, `bayat_cikis_niyeti`) ve
+     * çıkış ifadesi BİLEREK dışarıda: ilki açık soruya cevap değil, diğer ikisi katılım değil
+     * DURDURMA SİNYALİ — sayacı sıfırlamaları, çıkmaya çalışan öğrencinin yayını açık tutması
+     * demek olurdu (bu arıza 2026-12-27'de izlendi).
+     *
+     * `yanit_tipi IS NULL` satırlar da dışarıda: migration'dan önceki satırlar sınıflandırılmamış,
+     * "serbest metin" DEĞİL. Dönem başlamadan önceki tarihî satırların sayacı etkilememesi doğru
+     * davranış.
+     *
+     * NİYE `sent_message_log` DEĞİL: orası yalnızca tetikleyicileri tutuyor ve
+     * `replied_at` içerikten bağımsız işaretleniyor — "ulaşabiliyor muyuz" sorusunun cevabı,
+     * "dinleyen var mı" sorusunun değil.
+     *
+     * @param int[] $ogrenciNolar
+     *
+     * @return array<int, string> ogrenci_no => 'Y-m-d H:i:s'
+     */
+    public function findSonDinleyenMesajByStudent(array $ogrenciNolar): array
+    {
+        if ([] === $ogrenciNolar) {
+            return [];
+        }
+
+        $satirlar = $this->getEntityManager()->getConnection()->executeQuery(
+            "SELECT ogrenci_no, MAX(olusturulan_at) AS son
+             FROM oturum_mesaji
+             WHERE yon = 'gelen'
+               AND yanit_tipi IN ('gecerli_secenek', 'serbest_metin', 'doz_rakami')
+               AND ogrenci_no IN (?)
+             GROUP BY ogrenci_no",
+            [$ogrenciNolar],
+            [\Doctrine\DBAL\ArrayParameterType::INTEGER],
+        )->fetchAllAssociative();
+
+        $sonuc = [];
+        foreach ($satirlar as $satir) {
+            $sonuc[(int) $satir['ogrenci_no']] = (string) $satir['son'];
+        }
+
+        return $sonuc;
+    }
+
+    /**
+     * Öğrenci başına İLK proaktif temasın tarihi — küresel sessizlik sayacının taban çizgisi
+     * (2026-12-27).
+     *
+     * NİYE T0 DEĞİL: tanıtım mesajı, anket beyanı yoksa HİÇ GÖNDERİLMİYOR
+     * ({@see \App\Command\SendTanitimCommand} beyan yokken `Command::FAILURE` döner) — oysa o
+     * öğrenciye Günlük Kontrol gidiyor. T0 taban alınsaydı o öğrencinin tabanı hiç oluşmaz ve
+     * yayın asla kapanmazdı. İlk `yon='giden'` satır herkesi kapsar: hiç yazmamış öğrencide
+     * reaktif mesaj olamayacağı için o satır zaten ilk proaktif temastır.
+     *
+     * @param int[] $ogrenciNolar
+     *
+     * @return array<int, string> ogrenci_no => 'Y-m-d H:i:s'
+     */
+    public function findIlkGidenMesajByStudent(array $ogrenciNolar): array
+    {
+        if ([] === $ogrenciNolar) {
+            return [];
+        }
+
+        $satirlar = $this->getEntityManager()->getConnection()->executeQuery(
+            "SELECT ogrenci_no, MIN(olusturulan_at) AS ilk
+             FROM oturum_mesaji
+             WHERE yon = 'giden' AND ogrenci_no IN (?)
+             GROUP BY ogrenci_no",
+            [$ogrenciNolar],
+            [\Doctrine\DBAL\ArrayParameterType::INTEGER],
+        )->fetchAllAssociative();
+
+        $sonuc = [];
+        foreach ($satirlar as $satir) {
+            $sonuc[(int) $satir['ogrenci_no']] = (string) $satir['ilk'];
+        }
+
+        return $sonuc;
+    }
+
     public function findStudentIdsWithPendingFlow(): array
     {
         return array_map(intval(...), $this->getEntityManager()->getConnection()
@@ -163,22 +247,33 @@ class StudentProfileRepository extends ServiceEntityRepository
     }
 
     /** {@see self::findMessageTimeInfoFor()}'un `$faz`'a göre okuyacağı gözlem saati/yöntem kolonları. */
+    /**
+     * Faz → gözlem saati kolonu. 2026-12-30'da `*_yontem` kolonları bu haritadan ÇIKARILDI:
+     * {@see self::findMessageTimeInfoFor()} artık yöntemi okumuyor (bkz. o metodun
+     * docblock'u). Kolonlar hâlâ var ve Python yazıyor — yalnızca bu toplu sorgu okumuyor.
+     */
     private const array FAZ_GOZLEM_KOLONLARI = [
-        'Normal' => ['observed_time_window_normal', 'observed_time_window_normal_yontem'],
-        'Ara_Sinav_Oncesi' => ['observed_time_window_ara_sinav_oncesi', 'observed_time_window_ara_sinav_oncesi_yontem'],
-        'Final_Oncesi' => ['observed_time_window_final_oncesi', 'observed_time_window_final_oncesi_yontem'],
+        'Normal' => 'observed_time_window_normal',
+        'Ara_Sinav_Oncesi' => 'observed_time_window_ara_sinav_oncesi',
+        'Final_Oncesi' => 'observed_time_window_final_oncesi',
     ];
 
     /**
-     * Verilen öğrenci id'leri için `preferred_message_time`, `preference_set_at` ve `$faz`'a
-     * karşılık gelen gözlem saati/yöntem kolonları — {@see \App\Service\MessageTimePriorityResolver}'ı
-     * tam `StudentProfile` entity'si hydrate etmeden toplu çağırabilmek için (bkz. diğer
-     * `find*For()` metotları ile aynı desen). `Phase::SinavGunu` için gözlem kolonu yoktur,
-     * bu fazla çağrılırsa `\InvalidArgumentException` fırlatılır.
+     * Verilen öğrenci id'leri için `preferred_study_time` ve `$faz`'a karşılık gelen gözlem
+     * saati — {@see \App\Service\MessageTimePriorityResolver}'ı tam `StudentProfile`
+     * entity'si hydrate etmeden toplu çağırabilmek için (bkz. diğer `find*For()` metotları
+     * ile aynı desen). `Phase::SinavGunu` için gözlem kolonu yoktur, bu fazla çağrılırsa
+     * `\InvalidArgumentException` fırlatılır.
+     *
+     * 2026-12-30: `preferred_message_time` kolonu SİLİNDİ (tek yetkili kaynak
+     * `preferred_study_time`), `preference_set_at` artık karara girmiyor (14 günlük deneme
+     * penceresi kaldırıldı) ve `*_yontem` de okunmuyor — gözlenen değer yalnızca beyan
+     * yokken kullanıldığı için hangi kademeden geldiğinin kararla ilgisi kalmadı
+     * (bkz. resolver docblock'u). Sorgu üç kolondan iki kolona indi.
      *
      * @param int[] $ogrenciNolar
      *
-     * @return array<int, array{preferredMessageTime: ?string, preferenceSetAt: ?string, observedTime: ?string, observedYontem: ?string}>
+     * @return array<int, array{preferredStudyTime: ?string, observedTime: ?string}>
      */
     public function findMessageTimeInfoFor(array $ogrenciNolar, Phase $faz): array
     {
@@ -190,7 +285,7 @@ class StudentProfileRepository extends ServiceEntityRepository
             throw new \InvalidArgumentException(sprintf('%s fazı için gözlem saati kolonu yok.', $faz->value));
         }
 
-        [$saatKolonu, $yontemKolonu] = self::FAZ_GOZLEM_KOLONLARI[$faz->value];
+        $saatKolonu = self::FAZ_GOZLEM_KOLONLARI[$faz->value];
 
         $connection = $this->getEntityManager()->getConnection();
         $sonuc = [];
@@ -198,16 +293,14 @@ class StudentProfileRepository extends ServiceEntityRepository
         foreach (array_chunk($ogrenciNolar, self::TOPLU_ISLEM_PARCA_BOYUTU) as $parca) {
             $yerTutucular = implode(', ', array_fill(0, count($parca), '?'));
             $rows = $connection->fetchAllAssociative(
-                "SELECT student_id, preferred_message_time, preference_set_at, {$saatKolonu} AS observed_time, {$yontemKolonu} AS observed_yontem FROM student_profile WHERE student_id IN ({$yerTutucular})",
+                "SELECT student_id, preferred_study_time, {$saatKolonu} AS observed_time FROM student_profile WHERE student_id IN ({$yerTutucular})",
                 $parca,
             );
 
             foreach ($rows as $row) {
                 $sonuc[(int) $row['student_id']] = [
-                    'preferredMessageTime' => $row['preferred_message_time'],
-                    'preferenceSetAt' => $row['preference_set_at'],
+                    'preferredStudyTime' => $row['preferred_study_time'],
                     'observedTime' => $row['observed_time'],
-                    'observedYontem' => $row['observed_yontem'],
                 ];
             }
         }

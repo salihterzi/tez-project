@@ -32,14 +32,16 @@ final class PersonaResolverTest extends TestCase
     }
 
     /**
-     * Eşikler {@see \App\Enum\YasGrubu}'nda: ≤24 Genç, ≥65 İleri Yaş, arası Yetişkin.
+     * Eşikler {@see \App\Enum\YasGrubu}'nda: ≤25 Genç (2026-12-29: 24→25, Arnett 2000 s. 469),
+     * ≥65 İleri Yaş, arası Yetişkin.
      * Sınır değerleri de sınanıyor — kademe kayması tam oralarda oluyor.
      */
     public static function bildirilenYasSaglayicisi(): \Generator
     {
         yield 'alt sınır' => [18, Persona::GencYakinlik];
-        yield 'Genç üst sınırı (dahil)' => [24, Persona::GencYakinlik];
-        yield 'Yetişkin alt sınırı' => [25, Persona::YetiskinYakinlik];
+        yield 'Genç, eski sınır (hâlâ Genç)' => [24, Persona::GencYakinlik];
+        yield 'Genç üst sınırı (dahil)' => [25, Persona::GencYakinlik];
+        yield 'Yetişkin alt sınırı' => [26, Persona::YetiskinYakinlik];
         yield 'Yetişkin ortası' => [40, Persona::YetiskinYakinlik];
         yield 'Yetişkin üst sınırı' => [64, Persona::YetiskinYakinlik];
         yield 'İleri Yaş alt sınırı (dahil)' => [65, Persona::IleriYasYakinlik];
@@ -71,19 +73,19 @@ final class PersonaResolverTest extends TestCase
     {
         $donemBasi = new \DateTimeImmutable(DailyTriggerEvaluator::TERM_START_DATE);
 
-        // Dönem başlangıcında tam 24 (Genç üst sınırı) → bir gün sonra 25 olacak biri.
-        $tamYirmiDort = $donemBasi->modify('-24 years')->modify('+1 day');
+        // Dönem başlangıcında tam 25 (Genç üst sınırı, 2026-12-29: 24→25) → bir gün sonra 26.
+        $tamYirmiBes = $donemBasi->modify('-25 years')->modify('+1 day');
         self::assertSame(
             Persona::GencYakinlik,
-            $this->resolver->resolveFromAlanlar(null, $tamYirmiDort),
-            'Dönem başında 24 olan öğrenci Genç kalmalı',
+            $this->resolver->resolveFromAlanlar(null, $tamYirmiBes),
+            'Dönem başında 25 olan öğrenci Genç kalmalı',
         );
 
-        // Dönem başlangıcında tam 25 → Yetişkin.
-        $tamYirmiBes = $donemBasi->modify('-25 years');
+        // Dönem başlangıcında tam 26 → Yetişkin.
+        $tamYirmiAlti = $donemBasi->modify('-26 years');
         self::assertSame(
             Persona::YetiskinYakinlik,
-            $this->resolver->resolveFromAlanlar(null, $tamYirmiBes),
+            $this->resolver->resolveFromAlanlar(null, $tamYirmiAlti),
         );
     }
 

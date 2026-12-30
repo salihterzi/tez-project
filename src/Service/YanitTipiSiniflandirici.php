@@ -13,8 +13,8 @@ use App\Enum\YanitTipi;
  * SAF SINIF: hiçbir şey yazmaz, hiçbir yan etkisi yoktur. Sınıflandırma, mesaj geldiği ANDA
  * ({@see \App\Controller\WhatsAppWebhookController}'ın gelen mesajı loglamasından hemen önce)
  * yapılır — o noktada açık akış adımı zaten biliniyor ve router henüz koşmamış olsa da
- * gerekli üç test de ({@see WebhookYanitRouter::tanirMi()}, çıkış ifadesi, tek rakam) metnin
- * SAF fonksiyonu olduğu için erken çağrılabiliyor.
+ * gerekli dört test de ({@see WebhookYanitRouter::tanirMi()}, çıkış ifadesi, tek rakam,
+ * dilim adı) metnin SAF fonksiyonu olduğu için erken çağrılabiliyor.
  *
  * SÖZLÜK KOPYALANMAZ, TÜRETİLİR: "bu metin bilinen bir buton mu" sorusu, her `FlowStep` için
  * router'ın kendi yüklemini çağırarak cevaplanıyor ({@see self::bilinenButonMu()}). Adım→enum
@@ -47,13 +47,19 @@ final class YanitTipiSiniflandirici
     }
 
     /**
-     * `$cikisIfadesiMi` ve `$rakamMi`, çağıranın ZATEN sahip olduğu iki saf testin sonucu
-     * (çıkış ifadesi normalizasyonu ve tek rakam kontrolü denetleyicide yaşıyor). Buraya
-     * kopyalanmıyor: normalizasyonun iki yerde yaşaması, bu projede üç kez görülmüş sapma
-     * sınıfı olurdu.
+     * `$cikisIfadesiMi`, `$rakamMi` ve `$dilimAdiMi`, çağıranın ZATEN sahip olduğu üç saf
+     * testin sonucu (çıkış ifadesi normalizasyonu, tek rakam ve dilim adı kontrolü
+     * denetleyicide yaşıyor). Buraya kopyalanmıyor: normalizasyonun iki yerde yaşaması, bu
+     * projede üç kez görülmüş sapma sınıfı olurdu.
      */
-    public function siniflandir(string $metin, ?FlowStep $acikAdim, bool $cikisIfadesiMi, bool $rakamMi): YanitTipi
-    {
+    public function siniflandir(
+        string $metin,
+        ?FlowStep $acikAdim,
+        bool $cikisIfadesiMi,
+        bool $rakamMi,
+        bool $butonBasisiMi,
+        bool $dilimAdiMi = false,
+    ): YanitTipi {
         if ($this->router->tanirMi($acikAdim, $metin)) {
             return YanitTipi::GecerliSecenek;
         }
@@ -66,7 +72,24 @@ final class YanitTipiSiniflandirici
             return YanitTipi::DozRakami;
         }
 
-        if ($this->bilinenButonMu($metin)) {
+        // 2026-12-30: dilim adı YAZAN öğrenci. `$butonBasisiMi` kapısı ŞART — dilim adları
+        // aynı zamanda M1 saat sorusunun buton metinleridir (Sabah/Öğle/Akşam), ve geçmiş bir
+        // mesajın butonuna BASAN öğrenci bir şey yazmıyor, eski bir mesaja dokunuyor. O,
+        // aşağıdaki bayat basış dalına aittir. Dozda bu ayrım gerekmiyordu: rakamlar hiçbir
+        // butonun metni değil.
+        if ($dilimAdiMi && !$butonBasisiMi) {
+            return YanitTipi::DilimAdi;
+        }
+
+        // BAYAT BASIŞ BİR BASIŞTIR (2026-12-27 düzeltmesi): bir buton metnini ELLE YAZAN öğrenci
+        // geçmiş bir mesaja dokunmuyor, kendi sözcükleriyle bir şey söylüyor — o serbest metindir.
+        // Ayrım `$butonBasisiMi` ile yapılıyor; webhook `type` alanı ikisini zaten ayırt ediyor
+        // (`button`/`interactive` ↔ `text`) ama sınıflandırma başta onu kullanmıyordu.
+        //
+        // Bu ayrım olmadan 2026-12-08 kararı sessizce geri alınıyordu: T0'ın çıkış butonu `_v3`'te
+        // kaldırıldı ve ESKİ ifadeyi YAZAN öğrencinin çıkış talebi artık tanınmıyor (kabul edilmiş
+        // bedel). `SenaryoTablosuTest` senaryo 6b bunu koruyor ve düzeltme oradan geldi.
+        if ($butonBasisiMi && $this->bilinenButonMu($metin)) {
             return \in_array($metin, self::DURDURMA_NIYETI, true)
                 ? YanitTipi::BayatCikisNiyeti
                 : YanitTipi::BayatButon;

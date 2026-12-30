@@ -3,119 +3,99 @@
 namespace App\Service;
 
 use App\Entity\StudentProfile;
-use App\Enum\GozlemYontemi;
 use App\Enum\Phase;
+use App\Enum\PreferredStudyTime;
 
 /**
- * Bir öğrenciye mesaj gönderirken hangi saatin kullanılacağına karar verir: öğrencinin kendi
- * beyan ettiği tercih ({@see StudentProfile::$preferredMessageTime}) mi, yoksa Python
- * pipeline'ının gözlediği faz saati ({@see StudentProfile::getObservedTimeWindowForPhase()}) mi
- * (kullanıcı kararı, Zamanlama_Kisisellestirme_Karar_Mantigi.docx'e ek).
+ * Bir öğrenciye mesaj gönderirken hangi saatin kullanılacağına karar verir.
  *
- * İki bağımsız kapı var:
- * 1. Deneme penceresi ({@see self::DENEME_PENCERESI_GUN}): tercih kaydedildikten sonraki ilk
- *    süre boyunca (veri hacmi/yöntemden bağımsız) her zaman tercih kazanır — öğrenciye kendi
- *    seçimini gürültülü bir ilk dönemde test etme hakkı verilir.
- * 2. Güvenilirlik kapısı: pencere geçtiyse, gözlenen saat SADECE o faz için
- *    {@see GozlemYontemi::SecenekBBireysel} ise (öğrencinin kendi etkileşiminden türediyse) VE
- *    tercihten dairesel farkı {@see self::FARK_ESIGI_SAAT}'i aşıyorsa tercihin önüne geçebilir.
- *    {@see GozlemYontemi::SecenekAFallback} (popülasyon ortalaması, öğrenciye özgü değil) hiçbir
- *    zaman tercihi geçersiz kılmaz.
+ * Tasarım: `reports/zamanlama-dilim-plani.md` §2.2 · Kararlar: `reports/degisken_kararlari.md`
+ * md. 7, 8, Y3.
  *
- * Kilitleme YOK: karar her çağrıda mevcut verilerden yeniden hesaplanır (saklanmaz) — davranış
- * değişirse veya gözlem yöntemi sonradan secenek_b'ye geçerse sonraki çağrı bunu otomatik
- * yansıtır. Eşik sınırında salınım (flip-flop) riski gözlemlenirse histerezis eklenebilir, şu an
- * için gerekmiyor.
+ * KURAL TEK CÜMLEDİR (2026-12-30): **beyan varsa beyanın dilim başı, yoksa gözlenen dilimin
+ * başı.** Beyan hiçbir koşulda sessizce ezilmez.
  *
- * Çekirdek hesap ({@see self::etkinSaatHesapla()}) kasıtlı olarak ham değerler üzerinde çalışır,
- * `StudentProfile`'a bağlı değildir — {@see \App\Repository\StudentProfileRepository}'deki diğer
- * toplu sorgular gibi (bkz. `findFrequencyInfoFor()`), binlerce öğrenci için tam entity hydrate
- * etmeden tek bir SQL ile toplu okuma yapılabilsin diye (bkz. {@see
- * \App\Command\EvaluateDailyTriggersCommand}). {@see self::etkinSaat()} tek bir `StudentProfile`
- * üzerinden çalışan, daha basit/ergonomik bir sarmalayıcıdır.
+ * ===================================================================================
+ * NİÇİN DEĞİŞTİ — SİLİNEN İKİ KAPI
+ * ===================================================================================
+ * Bu sınıf 2026-12-30'a kadar iki kapılı bir "ezme" mekanizması işletiyordu:
+ *
+ *   1. `DENEME_PENCERESI_GUN` (14): tercih kaydedildikten sonraki 14 gün boyunca tercih
+ *      her zaman kazanırdı.
+ *   2. `FARK_ESIGI_SAAT` (4,0): pencere geçtiyse, `secenek_b_bireysel` bir gözlem tercihten
+ *      4 saatten fazla saparsa **tercihin önüne geçerdi.**
+ *
+ * İkisi de SİLİNDİ. Üç gerekçe:
+ *
+ *   * **Verilmiş sözün üstüneydi.** `EngagementFlowMessages::zamanSaatKapanis()` öğrenciye
+ *     *"seni bu saate göre hatırlatacağım"* diyor; 14 gün sonra sistem HİÇBİR BİLDİRİM
+ *     GÖNDERMEDEN başka saate geçebiliyordu. Tezin şeffaflık iddiasıyla (Hansen ve
+ *     Jespersen, 2013 — Tip 2 + şeffaf kadran) çelişiyordu.
+ *   * **Gözlem sinyali ezmeye yetecek kadar güçlü değil.** Modal dilim, öğrencinin
+ *     etkinliğinin yalnızca %48'ini kapsıyor (plan F1); öğrencilerin %18,1'i yoğunlaşmış.
+ *   * **`FARK_ESIGI_SAAT`'in gerekçesi sonradan kurulmuştu.** Değerin özgün türetmesine dair
+ *     hiçbir iz yoktu (`method.md` §10 kural 1).
+ *
+ * Yerine geçen mekanizma **ezme değil, ÖNERİ**: gözlem beyandan farklı bir dilimi
+ * işaret ediyor ve öğrencinin bu dönemdeki birim sayısı `SORMA_MIN_BIRIM`'i (10) geçiyorsa
+ * sistem **bir kez** sorar ("erişiminiz başka bir zamanı işaret ediyor, güncellemek ister
+ * misiniz?"). Kararı öğrenci verir. O akış bu sınıfta DEĞİL, İP-E'dedir; eşiğin kendisi
+ * Python tarafındadır (`mesaj_zamanlamasi_dilim.py::SORMA_MIN_BIRIM`) çünkü gözlem sayısını
+ * PHP bilmez.
+ *
+ * ===================================================================================
+ * BEYANIN KAYNAĞI DEĞİŞTİ
+ * ===================================================================================
+ * Eskiden `preferred_message_time` (TIME) okunuyordu; o kolon `preferred_study_time`'dan
+ * `temsilciSaat()` ile TÜRETİLİYORDU, yani iki kaynak aynı bilgiyi taşıyordu. Kolon
+ * **silindi** (migration `Version20261230...`): tek yetkili kaynak `preferred_study_time`,
+ * saate çevrimi {@see PreferredStudyTime::baslangicSaati()} yapar. İki kopya tutmak, bu
+ * projede üç kez yaşanmış "elle yazılmış değer kaynağından sapar" hatasının aynısıydı.
+ *
+ * `preference_set_at` KORUNDU — artık hiçbir mantık ona bağlı değil (14 günlük pencere
+ * silindi), ama beyanın NE ZAMAN verildiği kaydı izlenebilirlik için duruyor.
+ *
+ * ===================================================================================
+ * `yontem` ARTIK BU KARARA GİRMİYOR
+ * ===================================================================================
+ * Gözlenen değer yalnızca beyan YOKKEN kullanıldığı için, hangi kademeden geldiğinin
+ * (bkz. {@see \App\Enum\GozlemYontemi}) bu kararla ilgisi kalmadı: popülasyon dilimi bile
+ * `MessageDispatchScheduler::VARSAYILAN_SAAT`'ten iyidir. Kademe bilgisi hâlâ yazılıyor ve
+ * öneri akışının (İP-E) girdisi; burada okunmuyor.
+ *
+ * Çekirdek hesap ({@see self::etkinSaatHesapla()}) kasıtlı olarak ham değerler üzerinde
+ * çalışır, `StudentProfile`'a bağlı değildir — binlerce öğrenci için tam entity hydrate
+ * etmeden tek SQL ile toplu okuma yapılabilsin diye (bkz.
+ * {@see \App\Repository\StudentProfileRepository::findMessageTimeInfoFor()},
+ * {@see \App\Command\EvaluateDailyTriggersCommand}).
  */
 final class MessageTimePriorityResolver
 {
-    /** Tercihin, veri/yöntemden bağımsız olarak her zaman kazandığı deneme süresi. */
-    private const int DENEME_PENCERESI_GUN = 14;
-
-    /** Bu eşiği aşan dairesel fark (saat), SecenekBBireysel gözlemin tercihin önüne geçmesi için gerekir. */
-    private const float FARK_ESIGI_SAAT = 4.0;
-
     /**
-     * `$faz` için kullanılacak saati döner: tercih, gözlem, ya da hiçbiri yoksa `null`.
-     * `$simdi` testlerde sabit bir "şimdi" enjekte edebilmek için parametre olarak alınır.
+     * `$faz` için kullanılacak saati döner: beyan, gözlem, ya da hiçbiri yoksa `null`.
+     *
+     * `$simdi` parametresi 2026-12-30'da KALDIRILDI — kararın artık zamanla ilişkisi yok
+     * (14 günlük deneme penceresi silindi). Çağıranlar sadeleşti.
      */
-    public function etkinSaat(StudentProfile $profil, Phase $faz, \DateTimeImmutable $simdi): ?\DateTimeImmutable
+    public function etkinSaat(StudentProfile $profil, Phase $faz): ?\DateTimeImmutable
     {
         return $this->etkinSaatHesapla(
-            $profil->getPreferredMessageTime(),
-            $profil->getPreferenceSetAt(),
+            $profil->getPreferredStudyTime(),
             $profil->getObservedTimeWindowForPhase($faz),
-            $profil->getObservedTimeWindowYontemForPhase($faz),
-            $simdi,
         );
     }
 
     /**
-     * {@see self::etkinSaat()}'in ham değerler üzerinde çalışan çekirdek hesabı — bkz. sınıf
-     * docblock'u. `$simdi` testlerde sabit bir "şimdi" enjekte edebilmek için parametre olarak alınır.
+     * {@see self::etkinSaat()}'in ham değerler üzerinde çalışan çekirdek hesabı.
+     *
+     * `Değişken` beyanı {@see PreferredStudyTime::baslangicSaati()}'nden `null` döndüğü için
+     * doğal olarak gözleme düşer — öğrenci "beni bir dilime sabitleme" demiştir, bu eksik
+     * veri değil beyan edilmiş bir kategoridir (plan §2.3) ve gözlemle bulmaya örtük izindir.
      */
     public function etkinSaatHesapla(
-        ?\DateTimeImmutable $tercih,
-        ?\DateTimeImmutable $tercihSetAt,
+        ?PreferredStudyTime $beyan,
         ?\DateTimeImmutable $gozlem,
-        ?GozlemYontemi $yontem,
-        \DateTimeImmutable $simdi,
     ): ?\DateTimeImmutable {
-        if (null === $tercih) {
-            return $gozlem;
-        }
-
-        if (!$this->gozlemTercihinOnuneGecebilirMi($tercih, $tercihSetAt, $gozlem, $yontem, $simdi)) {
-            return $tercih;
-        }
-
-        return $gozlem;
-    }
-
-    /** Gözlenen saatin tercihin önüne geçip geçemeyeceği — bkz. sınıf docblock'undaki iki kapı. */
-    private function gozlemTercihinOnuneGecebilirMi(
-        \DateTimeImmutable $tercih,
-        ?\DateTimeImmutable $tercihSetAt,
-        ?\DateTimeImmutable $gozlem,
-        ?GozlemYontemi $yontem,
-        \DateTimeImmutable $simdi,
-    ): bool {
-        if (null === $tercihSetAt) {
-            return false;
-        }
-
-        $pencereBitisi = $tercihSetAt->modify(sprintf('+%d days', self::DENEME_PENCERESI_GUN));
-        if ($simdi < $pencereBitisi) {
-            return false;
-        }
-
-        if (null === $gozlem) {
-            return false;
-        }
-
-        if (GozlemYontemi::SecenekBBireysel !== $yontem) {
-            return false;
-        }
-
-        return $this->daireselFarkSaat($tercih, $gozlem) > self::FARK_ESIGI_SAAT;
-    }
-
-    /** İki saat-of-day değeri arasındaki dairesel fark (örn. 23:00-01:00 => 2.0, 22.0 değil). */
-    private function daireselFarkSaat(\DateTimeImmutable $a, \DateTimeImmutable $b): float
-    {
-        $dakikaA = ((int) $a->format('H') * 60) + (int) $a->format('i');
-        $dakikaB = ((int) $b->format('H') * 60) + (int) $b->format('i');
-
-        $fark = abs($dakikaA - $dakikaB);
-        $daireselFark = min($fark, 1440 - $fark);
-
-        return $daireselFark / 60;
+        return $beyan?->baslangicSaati() ?? $gozlem;
     }
 }

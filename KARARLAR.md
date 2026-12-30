@@ -10,6 +10,197 @@ verdik" sorusunu tek dosyadan cevaplamak için.
 
 ---
 
+## 2026-12-30
+
+### Saat self-servisi: öğrenci dilimini yazarak değiştirebiliyor, ve bu HER mesajda ilan ediliyor
+
+Günlük Kontrol mesajının self-servis notu artık iki ekseni birden duyuruyor: *"haftada kaç gün
+mesaj istediğini (1-7 arası) ya da hangi vakti tercih ettiğini (Sabah, Öğleden sonra, Akşam,
+Gece) yazman yeterli."* Öğrenci tek başına bir dilim adı yazınca beyanı güncelleniyor, onay
+mesajı gidiyor, değişiklik ertesi değerlendirmeden itibaren geçerli oluyor.
+
+**Niçin gerekliydi.** Dilim self-servisi kodda vardı ama **hiçbir yerde ilan edilmiyordu**.
+Doz her mesajda ilan edildiği için herkeste çalışıyor; dilim ise yalnızca kendiliğinden
+deneyende çalışıyordu. Üç grup bu boşluktan doğrudan etkileniyordu:
+
+1. **Beyanı olmayan öğrenci** — saatini sistem seçiyor, haftalık değiştiriyor ve ona sapma
+   sorusu hiç gitmiyor (çelişecek beyan yok). Elinde hiçbir kol yoktu.
+2. **Vardiyalı çalışan** — deseni iki haftada bir dönüyor. Modal dilim faz boyunca
+   KÜMÜLATİF olduğu için (plan F2b) bu öğrencide berabereye yakın takılıyor ve ayırt edici
+   olmuyor; hiçbir kestirim onu takip edemez. Tek çözüm kendi yazması.
+3. **Keşfedilebilirlik** — bir kez sorulup reddeden öğrenci yeteneği öğreniyor, hiç
+   sorulmayan öğrenemiyordu.
+
+**Bedeli (kabul edildi):** altı şablon sürüm yükseltmesi —
+`gunluk_kontrol_duz_v3 → _v4`, `gunluk_kontrol_ovgu_v4 → _v5`, üçer persona. Eski adlar
+SİLİNMEYECEK (silinen ad 4 hafta kilitli), yetim bırakılıyor. Meta'da 101 → 107 şablon.
+
+**Dozun koşulları birebir taşındı:** tam metin eşleşmesi · açık akış yokken · oturumda bir kez ·
+günlük sayaçtan muaf · önce gönder sonra kaydet · ize geçer.
+
+**Dozda OLMAYAN bir kapı eklendi — `!$butonBasisiMi`.** Dilim adları aynı zamanda M1 saat
+sorusunun buton metinleridir (Sabah/Öğle/Akşam); geçmiş bir mesajın butonuna BASAN öğrenci bir
+şey yazmıyor, eski bir mesaja dokunuyor. O, bayat basış dalına ait ve kendi açıklamasını orada
+buluyor. Doz rakamları hiçbir butonun metni olmadığı için orada bu ayrım gerekmiyordu.
+
+**Oturum hakkı AYRI bayrak** (`oturumda_dilim_yazildi`): dozunu değiştiren öğrencinin aynı
+oturumda saatini değiştirememesi için gerekçe yok. İkisi ayrı → oturum başına en fazla iki muaf
+onay mesajı; sınırlı ve kabul edilmiş. Bayrağın varlık sebebi dozdakiyle aynı: onay sayaçtan
+muaf olduğu için `Sabah → Akşam → Gece` yazan öğrenci sınırsız giden mesaj üretebilirdi.
+
+**"Değişken" kabul edilir ama ilan edilmez.** Yazanın niyeti açık ("beni bir dilime sabitleme")
+ve bu meşru bir beyandır — zinciri devreye sokar. Nota beşinci seçenek olarak eklenmedi; ne
+anlama geldiğini anlatmak mesajı gereksiz uzatırdı.
+
+**Kaynak ayrımı kuruldu.** `profil_degisiklik_gecmisi`'ne dilim olayları da yazılıyor ve
+`DilimKaynagi` (anket / buton / yazarak) ile ayrılıyor — dozdaki `WeeklyHoursKaynagi`'nin eşi.
+Olmadan, öğrencinin kendi hamlesi 53 binlik anket içe aktarımıyla aynı torbaya düşerdi ve
+tezin "öğrenci zamanını kendi ayarladı mı" sorusu yanıtlanamazdı.
+
+**Ölçüm:** `YanitTipi::DilimAdi` eklendi. `DozRakami` ile birebir aynı gerekçe — kabul edilip
+edilmediğine bakılmaz; reddedilen deneme başka hiçbir yerde kayıtlı olmaz ve "kaç öğrenci
+zamanını kendi ayarlamaya çalıştı" sorusu yalnızca buradan yanıtlanır.
+
+**Bilinen bir çakışma ÖLÇÜLÜYOR, düzeltilmiyor.** `ZorlukNotBekleniyor`, router'ın serbest
+metin yutan tek adımı. Not adımı açıkken "Akşam" yazan öğrencinin metni saat değiştirmez,
+zorluk notu olur — öğrenci değiştirdiğini sanır. Yönlendirme kuralı eklenmedi: veri yokken
+konan özel durum çürür. Bunun yerine `logger->warning` kondu; pilotta hiç düşmezse kural hiç
+yazılmaz.
+
+**Sapma varyantı (İP-E) BU KARARIN DIŞINDA.** Sistemin "erişimin başka bir zamanı işaret
+ediyor" diye bir kez sorması ayrı bir iş; sıralama tersine çevrildi çünkü kalıcı not hem daha
+geniş kapsamlı (herkese ulaşıyor) hem çok daha ucuz (kolon, akış adımı ve durum makinesi
+gerektirmiyor).
+
+### Zamanlama kişiselleştirmesi: sürekli saat kestiriminden MODAL DİLİME geçildi
+
+Gönderim saati artık dakika hassasiyetli bir tahmin değil, dört dilimden birinin **başlangıç
+saati**: Sabah 09:00 · Öğleden sonra 12:00 · Akşam 17:00 · Gece 22:00.
+
+**Gerekçe iki ölçüme dayanıyor.** (1) Sürekli dairesel (sin/cos) ortalama, iki tepeli
+öğrencide tahmini tepelerin ARASINA düşürüyordu — 204206244 için tahmin 06:13, oysa kütlesi
+00–06 ve 12–17'de (plan K6). (2) Öğrencilerin baskın bir zaman dilimi yok: modal dilim,
+öğrencinin etkinliğinin yalnızca **%48'ini** (sınav fazlarında %42) kapsıyor ve öğrencilerin
+yalnızca %18,1'i yoğunlaşmış (plan F1). Dakika hassasiyetli bir saat, taşımadığı bir kesinlik
+iddia ediyordu. Dilim kategoriktir, sayımla bulunur, dairesel ortalama sapmasına bağışıktır.
+
+**Nerede:** YENİ `python/mesaj_zamanlamasi_dilim.py` · sınırların tek sahibi YENİ
+`python/dilim.py` · `src/Enum/PreferredStudyTime::baslangicSaati()`.
+Eski `python/mesaj_zamanlamasi_hibrit.py` **silinmedi** (üretimdeki mevcut değerleri o üretti,
+tezde yöntem karşılaştırması için gerekli) ama cron'dan çıkarıldı ve başına uyarı kondu.
+
+### Beyan artık SESSİZCE EZİLMİYOR — ezme yerine öneri
+
+`MessageTimePriorityResolver`'ın iki kapısı (`DENEME_PENCERESI_GUN` = 14 ve
+`FARK_ESIGI_SAAT` = 4,0) **silindi**. Kural tek cümleye indi: beyan varsa beyanın dilim başı,
+yoksa gözlenen dilimin başı.
+
+**Gerekçe.** `EngagementFlowMessages::zamanSaatKapanis()` öğrenciye *"seni bu saate göre
+hatırlatacağım"* diyordu; 14 gün sonra sistem hiçbir bildirim göndermeden başka saate
+geçebiliyordu — tezin şeffaflık iddiasıyla (Hansen ve Jespersen, 2013; Tip 2 + şeffaf) açıkça
+çelişiyordu. Ayrıca `FARK_ESIGI_SAAT`'in özgün türetmesine dair hiçbir iz yoktu
+(`method.md` §10 kural 1). Yerine geçen mekanizma **öneri**: gözlem başka bir dilimi
+işaret ediyor ve bu dönem ≥ `SORMA_MIN_BIRIM` (10) birim birikmişse sistem **bir kez** sorar,
+kararı öğrenci verir. Akış (İP-E) henüz yazılmadı; bayrak şimdilik yalnızca raporlanıyor.
+
+**Bedeli:** isabet. Gözlem beyandan sapsa bile mesaj beyanın saatinde gider. Kabul edildi —
+verilmiş sözün üstüne gitmemek isabetten önce gelir.
+
+### `preferred_message_time` kolonu silindi
+
+Kolon, `preferred_study_time`'ın `temsilciSaat()` ile saate çevrilmiş **kopyasıydı**: aynı
+bilgiyi taşıyan ikinci kaynak, yani bu projede üç kez yaşanmış "elle tutulan kopya
+kaynağından sapar" hatasının aynı sınıfı. Tek yetkili kaynak artık `preferred_study_time`.
+`temsilciSaat()` metodu da silindi (09:00/13:00/19:00/23:00 eşlemesi
+`degisken_kararlari.md` md. 7'de kayıtlı). `preference_set_at` **korundu** — artık hiçbir
+mantık ona bağlı değil, yalnızca beyanın ne zaman verildiği kaydı.
+
+**Veri kaybı yok, doğrulandı:** `preferred_message_time IS NOT NULL AND preferred_study_time
+IS NULL` koşulunu sağlayan satır yoktu (9 satırın hepsinde ikisi de doluydu).
+Migration: `Version20261230120000`.
+
+### Gönderim saati haftada bir (pazartesi) güncellenir
+
+Dilim her gece HESAPLANIR, `student_profile`'a yalnızca pazartesi YAZILIR.
+
+**Gerekçe (beş ölçüm/argüman, `zamanlama-uygulama-listesi.md` T8).** Dönem içi görünür
+kaymanın üçte ikisi **komşu** dilime, yalnızca %10,9'u karşı dilimedir — gecelik yazım bu
+gürültüyü doğrudan öğrencinin telefonuna taşırdı. Modal dilim kümülatif sayımdan çıktığı için
+oynaklık dönemin başına yığılı. 14 haftalık dönemde saat, gecelik yazımda ~98 kez, haftalık
+yazımda en fazla 14 kez değişir. Haftalık tetikleyici tavanı (sabit 1) ve `observed_days`
+zaten haftalık ölçekte. Popülasyon dilimi 51 kesitte hiç değişmedi, yani risk bireysel
+kestirimdeydi.
+
+**Bedeli:** gerçekten değişen desen gönderime en fazla **6 gün** gecikmeli yansır. Tezde
+sınırlılık olarak raporlanacak.
+
+### Faz bazlı kestirim kademesi korundu — ölçümle
+
+Hacim eşlenmiş sınamada (plan §3.5, TABLO 5) öğrencinin **kendi fazından** gelen veri, eşit
+sayıda dış-faz verisini normal haftada **3,7 puan** geçiyor (McNemar *p* = 0,001); sınav
+fazlarında fark yok. Hacim serbestken (TABLO 4) dönem geneli kestirim öndeydi, ama o
+karşılaştırmada `[A2] ⊃ [A1]` olduğu için faz kimliği örneklem hacminden ayrışmıyordu. İki
+etki birden var — bu yüzden zincir **faz önce, dönem geneli yedek** sırasını koruyor.
+
+Bu, F8'in ilk hâlindeki **"tek dilim"** kararını değiştirir: o karar faz bazlının ne
+kaybettirdiğini (kapsam: %36–49 popülasyona düşüyor) ölçüp ne kazandırdığını ölçmeden
+verilmişti. %7,5 rakamı "tek dilim"in değil, zincirin **2. kademesinin** kapsamıdır.
+Kategori: kademenin **varlığı** H → C (değeri değil).
+
+### `VARSAYILAN_SAAT` 10:00 → 12:00
+
+Eski değerin gerekçesi *"gün içi, makul bir an"*dı — gerekçe değildi (kategori I). Yeni değer
+2025 Bahar havuzunun modal diliminin başlangıcı; liderliği 51 kesitte hiç değişmedi.
+Kategori I → A. Pratikte ~0 öğrenciye ulaşır (Python her öğrenciye en azından popülasyon
+dilimini yazıyor).
+
+### Sınav günleri dilim hesabından çıkarıldı
+
+Dört sınav günü dönemin tüm etkinliğinin **%13,9'unu** taşıyor (koşumda doğrulandı: 577.274
+olay) ve dâhil edildiklerinde sınav öncesi fazının popülasyon dilimini tek başlarına Gece'ye
+çekiyorlar; hariç tutulunca Öğleden sonra oluyor — **on saatlik fark**. O günlerde zaten hiç
+proaktif mesaj gitmiyor (`Phase::SinavGunu`), dolayısıyla gönderim saatini bilgilendirmemeli.
+
+**Yan etki (ölçüldü):** yalnızca sınav günlerinde etkinliği olan öğrenciler artık popülasyon
+yedeğine düşüyor — dönemde hiç birimi olmayan öğrenci 3.991'den **6.393'e** çıktı (%7,5 → %12,0).
+Kabul edildi; tezde sınırlılık olarak yazılacak.
+
+### Saat beyanı serbest metinle de verilebiliyor
+
+`PreferredStudyTime::fromButonMetni()` yalnızca `tryFrom()` idi: birebir ve büyük/küçük harfe
+duyarlı. "Gece" çalışıyordu, "gece" çalışmıyordu. WhatsApp'ın şablon başına **3 buton** sınırı
+yüzünden dördüncü dilim buton olarak sunulamıyor — öğrencinin yazması gerekiyor. Artık
+normalize ediliyor (kırılmaz boşluk, en dash, Türkçe İ/I) ve çekimli biçimler tanınıyor
+("geceleri", "akşamları", "gece yarısı"). Soru metnine *"Gece yazmanız yeterli"* eklendi.
+**Şablon sürümü gerekmedi** — mesaj 24 saatlik pencerede reaktif gönderiliyor.
+
+Çıkış niyetinin dilim sanılmaması denetleyicinin SIRASIYLA korunuyor (çıkış dalı önce
+çalışır); varyant listesi de kasıtlı olarak dar tutuldu ve testle çivilendi.
+
+---
+
+## 2026-12-28
+
+### Günlük Kontrol övgü metni ölçtüğü şeye indirildi (`gunluk_kontrol_ovgu_v4_*`)
+
+Övgü metni "son zamanlarda güzel bir tempo yakaladınız" diyordu. Seçim kuralı ise tek bir
+olaya bakıyor: **son gönderilen mesajdan sonra en az bir erişim var mı**
+(`EvaluateDailyTriggersCommand`'ın `$erisimVarMi` hesabı). Yani metin bir eğilim iddia
+ediyordu, veri ise tek bir olayı gösteriyordu; mesaj kaydını okuyan jüri üyesi bunu görürdü.
+Yeni metin: "son mesajımızdan sonra göz atmışsınız — güzel."
+
+**Derecelendirme (erişim sayısına göre kademeli övgü) tercih EDİLMEDİ:** üç yeni kalibre
+edilmemiş eşik getirirdi, övgüyü takdirden nota çevirirdi, ve `social_comparison_optin`
+kapısının arkasına bilinçle konmuş karşılaştırmayı izinsiz geri getirirdi. Ayrıca mevcut kural
+tezin birincil sonucuyla (mesajı izleyen 24 saatte erişim) hizalı; kümülatif sayıya bağlanması
+mesaj başına etkiyle dönem eğilimini tek mesajda harmanlardı.
+
+**Bedeli:** üç yeni şablon (Meta'ya 2026-12-28'de gönderildi, PENDING). `_v3` adları yerinde
+bırakıldı — silinirse ad 4 hafta kilitlenir ve geri dönüş kalmaz. Yerel tanım 102.
+
+**Nerede:** `EngagementFlowMessages::gunlukHatirlatmaOvgu()` (gerekçe docblock'ta),
+`WhatsAppTemplate::GunlukHatirlatmaOvgu`, `config/whatsapp/templates.json`.
+
 ## 2026-12-11
 
 ### Simülasyon pencereleri üretimle hizalandı — T3'ün "sınanmadı" görünmesinin asıl sebebi

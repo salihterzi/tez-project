@@ -58,15 +58,22 @@ final class TriggerMessageCatalog
                     Persona::IleriYasYakinlik->value => 'Merhaba {ad}, dersleriniz sizi bekliyor. İlk adım küçük bir göz atmaktan ibaret, hiçbir aceleniz yok — kendi zamanınızda olsun.',
                 ],
             ),
+            // 2026-12-27 (kullanıcı kararı): bu varyant artık aynı sorunun üçüncü ifadesi DEĞİL,
+            // bir TIRMANMA. T1 iki kez sorulduktan sonra üçüncüde "niçin başlayamadın?" diye
+            // sorulur ve M1'in buton seti kullanılır; dispatcher bu varyant için
+            // `pending_flow_step`'i T1YanitiBekleniyor yerine EngelBekleniyor yazar.
+            //
+            // DİL FARKI ÖNEMLİ: M1 "niçin duraksadın?" diye sorar, bu "niçin BAŞLAYAMADIN?" —
+            // T1 öğrencisi hiç başlamamıştır, "duraksama" kavramı ona oturmaz.
             new TriggerMessageVariant(
                 3,
-                'Merhaba {ad}, derslerinize henüz başlanmamış görünüyor. Küçük bir adımla başlamak isteyip istemediğinizi belirtmeniz yeterli.',
-                ['Şimdi başla', 'Daha sonra'],
+                'Merhaba {ad}, birkaç kez yazdık ama henüz başlamamışsınız. Sizce en çok hangisi engel oluyor?',
+                ['Zamanım yok', 'İçerik zor', 'Motivasyonum düşük'],
                 sablon: WhatsAppTemplate::T1Secenek3,
                 metinVaryantlari: [
-                    Persona::GencYakinlik->value => 'Selam {ad}, derslerine henüz başlamamışsın, bu gayet normal 🙂 Küçük bir adımla başlamak ister misin?',
-                    Persona::YetiskinYakinlik->value => 'Merhaba {ad}, derslerinize henüz başlamadığınızı görüyoruz — bu tamamen normal, herkesin kendi zamanlaması vardır. Küçük bir adımla başlamak ister misiniz?',
-                    Persona::IleriYasYakinlik->value => 'Merhaba {ad}, derslerinize henüz başlamadığınızı görüyoruz — bu tamamen normal, herkesin kendi zamanlaması ve önceliği vardır. Küçük bir adımla başlamak ister misiniz?',
+                    Persona::GencYakinlik->value => 'Selam {ad}, birkaç kez yazdım ama henüz başlayamamışsın — sorun değil 🙂 En çok hangisi engel oluyor?',
+                    Persona::YetiskinYakinlik->value => 'Merhaba {ad}, birkaç kez yazdık ama henüz başlamamışsınız. Sizce en çok hangisi engel oluyor?',
+                    Persona::IleriYasYakinlik->value => 'Merhaba {ad}, birkaç kez yazdık ama henüz başlamamışsınız; bu gayet olağan. Sizce en çok hangisi engel oluyor?',
                 ],
             ),
         ];

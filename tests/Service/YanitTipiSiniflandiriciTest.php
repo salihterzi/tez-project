@@ -25,9 +25,15 @@ final class YanitTipiSiniflandiriciTest extends TestCase
         $this->siniflandirici = new YanitTipiSiniflandirici(new WebhookYanitRouter(new EngagementFlowService()));
     }
 
-    private function tip(string $metin, ?FlowStep $adim = null, bool $cikis = false, bool $rakam = false): YanitTipi
-    {
-        return $this->siniflandirici->siniflandir($metin, $adim, $cikis, $rakam);
+    /** Varsayılan `$buton = true`: testlerin çoğu bayat BASIŞ senaryosunu inceliyor. */
+    private function tip(
+        string $metin,
+        ?FlowStep $adim = null,
+        bool $cikis = false,
+        bool $rakam = false,
+        bool $buton = true,
+    ): YanitTipi {
+        return $this->siniflandirici->siniflandir($metin, $adim, $cikis, $rakam, $buton);
     }
 
     public function testAcikAdimaAitButonGecerliSecenektir(): void
@@ -70,6 +76,16 @@ final class YanitTipiSiniflandiriciTest extends TestCase
         // Adım açıkken bile tip korunur: kolon mesajın NE OLDUĞUNU kaydeder, kabul edilip
         // edilmediğini değil.
         self::assertSame(YanitTipi::DozRakami, $this->tip('3', FlowStep::T1YanitiBekleniyor, rakam: true));
+    }
+
+    /**
+     * Buton metnini ELLE YAZMAK bayat basış değildir — öğrenci geçmiş bir mesaja dokunmuyor.
+     * 2026-12-08 kararı (T0'ın eski çıkış ifadesi artık tanınmıyor) bu ayrıma bağlı.
+     */
+    public function testButonMetniniYAZMAKBayatBasisDegildir(): void
+    {
+        self::assertSame(YanitTipi::SerbestMetin, $this->tip('Mesaj göndermeyin', null, buton: false));
+        self::assertSame(YanitTipi::SerbestMetin, $this->tip('Şimdi başla', FlowStep::EngelBekleniyor, buton: false));
     }
 
     public function testTaninmayanMetinSerbestMetindir(): void

@@ -1,4 +1,27 @@
 """
+EMEKLİYE AYRILDI (2026-12-30) — ÜRETİMDE ARTIK KULLANILMIYOR
+=============================================================
+Bu betiğin yerini `mesaj_zamanlamasi_dilim.py` (modal dilim + beş kademeli zincir) aldı ve
+bu dosya CRON'DAN ÇIKARILDI (`docker/python/crontab`). Gerekçe
+(`reports/zamanlama-dilim-plani.md`):
+
+  * K6 — sürekli dairesel (sin/cos) ortalama, iki tepeli öğrencide tahmini tepelerin
+    ARASINA düşürüyor. Örnek 204206244: tahmin 06:13, kütlesi 00-06 VE 12-17'de.
+  * F1 — öğrencilerin baskın bir zaman dilimi yok (modal dilim etkinliğin yalnızca %48'i),
+    yani dakika hassasiyetli bir saat, taşımadığı bir kesinlik iddia ediyordu.
+
+!! ELLE ÇALIŞTIRMAYIN. Bu betik `student_profile.observed_time_window_*` kolonlarına
+   YAZAR ve dakika hassasiyetli (15:47 gibi) değerler üretir; yeni tasarımda o kolonlarda
+   yalnızca dört değer (09:00/12:00/17:00/22:00) bulunmalıdır. Çalıştırılırsa PHP tarafı
+   sessizce dilim dışı saatlere döner ve bekçi sorgusu düşer.
+
+NİÇİN SİLİNMEDİ: üretimde 2026-12-30'a kadar kullanılan değerleri bu betik üretti; tezde
+yöntem karşılaştırması ve `observed_time_window_*`'un geçmiş içeriğinin izahı için gerekli.
+Ayrıca `saat_tahmini_gecmisi` tablosunun tek yazıcısı budur.
+
+Aşağısı emekliye ayrılmadan önceki özgün docblock'tur.
+=============================================================
+
 Hibrit (Öğrenci x Faz Bazlı) Seçenek A/B Kararı
 ====================================================
 `mesaj_zamanlamasi_pipeline-v2.py`'deki `rastgele_egim_icin_veri_yeterli_mi()`

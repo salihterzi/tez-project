@@ -52,7 +52,19 @@ enum WhatsAppTemplate: string
     // değişti. REAKTİF case'ler (aşağıda, hiç şablon olmadıkları için) buna dahil değil.
     case T1Secenek1 = 'tetikleyici_t1_normal_v1_v2';
     case T1Secenek2 = 'tetikleyici_t1_normal_v2_v2';
-    case T1Secenek3 = 'tetikleyici_t1_normal_v3_v2';
+    /**
+     * 2026-12-27 (kullanıcı kararı): bu varyant artık "başlamak ister misin?"in üçüncü ifadesi
+     * DEĞİL, bir TIRMANMA — engel sorusu. T1 iki kez sorulduktan sonra üçüncüde "niçin
+     * başlayamadın?" diye sorar ve M1'in buton setini kullanır.
+     *
+     * Meta APPROVED bir şablonun buton seti yerinde değiştirilemediği için isim `_v2`→`_v3`
+     * oldu; eski ad silinmiyor (silinseydi 4 hafta kilitlenirdi), Meta'da yetim kalıyor.
+     *
+     * Bu hamle T1'in iki eksiğini birden kapatıyor: engel teşhisi hiç sorulmuyordu, ve doz
+     * merdivenine (M1 Zaman dalı → "haftada 1 oturum"/"ara vermek istiyorum") T1 öğrencisi
+     * hiç ulaşamıyordu. Ayrı bir `M1AcilisT1` ailesi GEREKMEZ — bu şablon o işi görür.
+     */
+    case T1Secenek3 = 'tetikleyici_t1_normal_v3_v3';
 
     // --- Bölüm 1.1/1.2: T1 yanıtı kapanışları (REAKTİF — şablon GEREKMEZ, isim değişmedi) ---
     case T1SimdiBaslaKapanis = 't1_simdi_basla_kapanis';
@@ -160,7 +172,14 @@ enum WhatsAppTemplate: string
     // ve {@see \App\Enum\Hatirlatma72SaatResponse} ile gerçek bir flow'a bağlandı — Meta zaten
     // APPROVED bir şablonun içeriğini/buton setini değiştirtmediği için (bkz. proje notları, 4
     // haftalık kilit) isim değişti, eski `hatirlatma_72_saat_v2_*` Meta'da yetim kaldı (zararsız).
-    case Hatirlatma72Saat = 'hatirlatma_72_saat_aksiyon_v1';
+    /**
+     * `_v2` (2026-12-28, kullanıcı kararı): gövdeden "görüşmeyeli uzun zaman oldu" ifadesi
+     * kaldırıldı — Günlük Kontrol kanalı aktifken o yokluk iddiası olgusal olarak yanlıştı
+     * (bkz. {@see \App\Service\EngagementFlowMessages::hatirlatma72Saat()}). Butonlar ve
+     * yönlendirme değişmedi. Eski `_v1` adı Meta'da SİLİNMEDEN bırakılıyor (silinirse 4 hafta
+     * kilitlenir), yalnızca kullanılmaz kalıyor.
+     */
+    case Hatirlatma72Saat = 'hatirlatma_72_saat_aksiyon_v2';
 
     // --- Bölüm 6: Günlük kontrol (hatırlatma/övgü, T1-T4'ten AYRI kanal) ---
     // 2026-10-19 (kullanıcı kararı): öğrencinin observed_days'teki gözlem günlerinde, o gün
@@ -176,8 +195,23 @@ enum WhatsAppTemplate: string
     // URL butonu webhook'a sinyal GÖNDERMEZ — tıklama ölçümü bilinçli olarak feda edildi
     // (takip başka yolla yapılacak). Meta içerik güncellemesine izin vermediği için isim
     // değişti; eski `_v2_*` silinecek.
-    case GunlukHatirlatmaDuz = 'gunluk_kontrol_duz_v3';
-    case GunlukHatirlatmaOvgu = 'gunluk_kontrol_ovgu_v3';
+    //
+    // `_v4` (2026-12-30, İP-H): gövdedeki self-servis notu TEK CÜMLEDE İKİ EKSENİ birden
+    // duyuruyor — gün sayısı (1-7) VE zaman dilimi (Sabah/Öğleden sonra/Akşam/Gece). Dilim
+    // self-servisi kodda vardı ama hiçbir yerde ilan edilmiyordu; beyanı olmayan öğrenci ve
+    // vardiyalı çalışan için tek çözüm bu ilan. Buton değişmedi (URL, e-kampüs).
+    // ESKİ `_v3_*` SİLİNMEYECEK: silinen ad 4 hafta yeniden kullanılamıyor, yetim bırakılıyor.
+    case GunlukHatirlatmaDuz = 'gunluk_kontrol_duz_v4';
+    /**
+     * `_v4` (2026-12-28): gövdeden "son zamanlarda güzel bir tempo yakaladınız" eğilim iddiası
+     * kaldırıldı — seçim kuralı tek bir olayı ölçüyor, eğilimi değil (gerekçe
+     * {@see \App\Service\EngagementFlowMessages::gunlukHatirlatmaOvgu()}). Buton değişmedi.
+     *
+     * `_v5` (2026-12-30, İP-H): düz varyantla AYNI self-servis notu — iki eksen tek cümlede.
+     * İkisi birlikte yükseltildi: not ikisinde de aynı olmak zorunda, yoksa öğrencinin yeteneği
+     * öğrenip öğrenmemesi o gün hangi varyantın seçildiğine bağlı kalırdı.
+     */
+    case GunlukHatirlatmaOvgu = 'gunluk_kontrol_ovgu_v5';
 
     /**
      * Bu şablonun Meta'da sabit tanımlı QUICK_REPLY buton metinleri — `templates.docx`'ten
@@ -193,7 +227,9 @@ enum WhatsAppTemplate: string
         return match ($this) {
             self::T1Secenek1 => ['Şimdi başla', 'Daha sonra'],
             self::T1Secenek2 => ['Şimdi başla', 'Daha sonra'],
-            self::T1Secenek3 => ['Şimdi başla', 'Daha sonra'],
+            // 2026-12-27: üçüncü varyant bir TIRMANMA — M1'in buton setiyle BİREBİR aynı, yani
+            // {@see \App\Enum\BarrierType::fromButonMetni()} değişmeden çalışır.
+            self::T1Secenek3 => ['Zamanım yok', 'İçerik zor', 'Motivasyonum düşük'],
             self::T1SimdiBaslaKapanis, self::T1DahaSonraKapanis => [],
 
             self::M1AcilisT2, self::M1AcilisT3, self::M1AcilisT4 => ['Zamanım yok', 'İçerik zor', 'Motivasyonum düşük'],

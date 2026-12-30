@@ -58,6 +58,18 @@ class DonemTakvimi:
     def final_oncesi_baslangic(self):
         return self.final_baslangic - pd.Timedelta(days=self.sinav_oncesi_pencere_gun)
 
+    def sinav_gunu_mu(self, t):
+        """`t` (Timestamp ya da Timestamp Serisi) sınav GÜNLERİNDEN birine mi düşüyor.
+
+        Sınav günleri `ara_sinav_baslangic..ara_sinav_bitis` ve `final_baslangic..
+        final_bitis` aralıklarıdır; `faz_ata()` bunları "sınav öncesi" penceresinin
+        İÇİNDE sayar (sınav gününün kendisi öncesi penceresine dahildir). Bu metot
+        onları ayrıca işaretleyebilmek içindir — bkz. `oznitelik_olustur()`'un
+        `sinav_gunlerini_haric_tut` parametresi.
+        """
+        return (((t >= self.ara_sinav_baslangic) & (t <= self.ara_sinav_bitis))
+                | ((t >= self.final_baslangic) & (t <= self.final_bitis)))
+
 
 # 2024/2 bahar dönemi (DB'deki mevcut veri) — varsayılan/geriye dönük uyumluluk
 BAHAR_2024_TAKVIMI = DonemTakvimi(
@@ -169,8 +181,34 @@ def mat_sin_birlestir(mat, sin):
 # 2. ÖZNİTELİK MÜHENDİSLİĞİ (Adım 1 devamı — göreli zaman + faz)
 # =====================================================================
 
-def oznitelik_olustur(mat, takvim):
+def oznitelik_olustur(mat, takvim, sinav_gunlerini_haric_tut=False):
+    """Göreli zaman + FAZ öznitelikleri.
+
+    `sinav_gunlerini_haric_tut` (2026-12-30, İP-F — plan F4): sınav GÜNLERİNE düşen
+    olaylar düşürülür. NİÇİN: dört sınav günü dönemin tüm etkinliğinin **%13,9'unu**
+    taşıyor (577.274 olay, günlük ortalamanın beş katı) ve saat deseni geceye kayık;
+    dâhil edildiklerinde sınav öncesi fazının popülasyon dilimini tek başlarına
+    **Gece**'ye çekiyorlar, hariç tutulunca **Öğleden sonra** oluyor — ON SAATLİK fark.
+    Üretimde o günlerde zaten HİÇ proaktif mesaj gitmiyor (`Phase::SinavGunu`),
+    dolayısıyla o günler gönderim saatini bilgilendirmemeli.
+
+    VARSAYILAN `False` — geriye dönük davranış DEĞİŞMEZ. Yalnızca saat/dilim modeli
+    (`mesaj_zamanlamasi_hibrit.py`) açıkça `True` geçer; `pipeline-v2.py`'nin kendi
+    `main()`'i ve gün modeli dokunulmadan kalır (gün modelinde sınav günü etkisi ayrıca
+    sınanmalı — `TODO.md`).
+
+    DİKKAT: bu filtre sınav *OLAYLARINI* değil sınav *GÜNLERİNİ* eler. Sınav olaylarının
+    kendisi kirletici DEĞİLDİR (plan F5: `sinav_sonucu`'nun dilim dağılımı %13,4/%30,4/
+    %26,8/%29,3, aynı penceredeki materyal erişimi %13,0/%28,4/%28,3/%30,3 — neredeyse
+    birebir). Kirleten şey o günlerdeki genel etkinlik yoğunluğudur.
+    """
     mat = mat.copy()
+
+    if sinav_gunlerini_haric_tut:
+        once = len(mat)
+        mat = mat.loc[~takvim.sinav_gunu_mu(mat['islem_zamani'])].copy()
+        print(f"    [İP-F] sınav günleri elendi: {once - len(mat):,} olay düştü "
+              f"({100 * (once - len(mat)) / once:.1f}%), kalan {len(mat):,}")
     mat['saat'] = mat['islem_zamani'].dt.hour + mat['islem_zamani'].dt.minute / 60
     mat['gun_index'] = mat['islem_zamani'].dt.dayofweek  # 0=Pazartesi
 

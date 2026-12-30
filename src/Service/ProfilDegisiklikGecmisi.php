@@ -2,13 +2,15 @@
 
 namespace App\Service;
 
+use App\Enum\DilimKaynagi;
+use App\Enum\PreferredStudyTime;
 use App\Enum\SessizlikKaynagi;
 use App\Enum\WeeklyHoursAvailable;
 use App\Enum\WeeklyHoursKaynagi;
 use Doctrine\DBAL\Connection;
 
 /**
- * Doz ve sessizlik değişimlerini `profil_degisiklik_gecmisi` tablosuna loglar (2026-12-26,
+ * Doz, sessizlik ve zaman dilimi değişimlerini `profil_degisiklik_gecmisi` tablosuna loglar (2026-12-26,
  * kullanıcı kararı; jüri oturumu 01). Niye sütun değil olay tablosu: bkz.
  * `migrations/Version20261226130000.php`.
  *
@@ -29,6 +31,7 @@ class ProfilDegisiklikGecmisi
 {
     private const string ALAN_DOZ = 'weekly_hours_available';
     private const string ALAN_SESSIZLIK = 'silence_until';
+    private const string ALAN_DILIM = 'preferred_study_time';
 
     public function __construct(
         private readonly Connection $connection,
@@ -85,6 +88,41 @@ class ProfilDegisiklikGecmisi
             'eski_deger' => $eski?->format('Y-m-d'),
             'yeni_deger' => $yeni?->format('Y-m-d'),
             'kaynak' => $kaynak?->value,
+            'olusturulan_at' => $simdi->format('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /**
+     * Beyan edilen zaman dilimi değişimi (2026-12-30).
+     *
+     * NİYE AYRI METOT: tezin "öğrenci zamanını KENDİ mi ayarladı" sorusu yalnızca `kaynak`
+     * ayrımından yanıtlanabiliyor — beyanı yazan üç yerden biri 53 binlik anket içe aktarımı
+     * ({@see DilimKaynagi}). Alanın kendisi yalnızca son değeri tutuyor.
+     *
+     * Değer DEĞİŞMEDİYSE satır yazılmaz — muhafız burada, çağıranda değil (doz metodundaki
+     * aynı gerekçe: anket içe aktarımı her koşumda aynı değeri yazıyor).
+     *
+     * `yeni_deger` olarak dilimin ADI yazılır, saati değil: gönderim saati dilimden türetilen
+     * bir sonuç ({@see PreferredStudyTime::baslangicSaati()}) ve tasarım kararıyla değişebilir.
+     * Saat yazılsaydı geçmiş, bugünkü eşlemeyle dondurulmuş olurdu.
+     */
+    public function dilimKaydet(
+        int $ogrenciNo,
+        ?PreferredStudyTime $eski,
+        ?PreferredStudyTime $yeni,
+        DilimKaynagi $kaynak,
+        \DateTimeImmutable $simdi,
+    ): void {
+        if ($eski === $yeni) {
+            return;
+        }
+
+        $this->connection->insert('profil_degisiklik_gecmisi', [
+            'student_id' => $ogrenciNo,
+            'alan' => self::ALAN_DILIM,
+            'eski_deger' => $eski?->value,
+            'yeni_deger' => $yeni?->value,
+            'kaynak' => $kaynak->value,
             'olusturulan_at' => $simdi->format('Y-m-d H:i:s'),
         ]);
     }

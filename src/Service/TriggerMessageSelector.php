@@ -36,6 +36,24 @@ class TriggerMessageSelector
 {
     private const RotationStrategy VARSAYILAN_STRATEJI = RotationStrategy::Sequential;
 
+    /**
+     * Rotasyonun SON VARYANTTA KALDIĞI (başa dönmediği) tetikleyiciler — 2026-12-27, kullanıcı
+     * kararı.
+     *
+     * T1 burada çünkü üçüncü varyantı artık aynı sorunun başka bir ifadesi değil, bir TIRMANMA:
+     * "niçin başlayamadın?" (bkz. {@see \App\Enum\WhatsAppTemplate::T1Secenek3}). Rotasyon başa
+     * dönseydi, engel sorusunu sorduktan sonra dördüncü haftada yine "başlamak ister misin?"
+     * sorulurdu — sistem unutmuş gibi okunur.
+     *
+     * Bu, "Daha sonra"ya her hafta basan öğrenci için GERÇEK bir senaryo: her basış küresel
+     * sessizlik sayacını sıfırladığı için yayın kapanmaz ve dördüncü haftaya varılır.
+     *
+     * Öğrenci engel sorusunu CEVAPLARSA sorun kendiliğinden çözülür (`last_barrier_type`
+     * yazılır, Zaman/Zorluk/Motivasyon dalı açılır); cevaplamazsa varyant 3'te kalır — doğru
+     * davranış odur.
+     */
+    private const array YAPISKAN_SON_VARYANT = [EngagementTrigger::T1->value => true];
+
     public function __construct(
         private readonly SentMessageLogRepository $sentMessageLogRepository,
         private readonly EntityManagerInterface $entityManager,
@@ -53,7 +71,7 @@ class TriggerMessageSelector
         $adaylar = $this->adaylariBelirle($trigger, $aktifFaz, $enrollmentMotivation, $socialComparisonOptin);
         $sonVaryantNo = $this->sentMessageLogRepository->findLastVariantNo($ogrenciNo, $trigger);
 
-        return $this->rotasyonSec($adaylar, $sonVaryantNo, $strateji ?? self::VARSAYILAN_STRATEJI);
+        return $this->rotasyonSec($adaylar, $sonVaryantNo, $strateji ?? self::VARSAYILAN_STRATEJI, $trigger);
     }
 
     public function recordSent(int $ogrenciNo, EngagementTrigger $trigger, int $variantNo, \DateTimeImmutable $simdi): void
@@ -113,7 +131,7 @@ class TriggerMessageSelector
     /**
      * @param TriggerMessageVariant[] $adaylar
      */
-    private function rotasyonSec(array $adaylar, ?int $sonVaryantNo, RotationStrategy $strateji): TriggerMessageVariant
+    private function rotasyonSec(array $adaylar, ?int $sonVaryantNo, RotationStrategy $strateji, EngagementTrigger $trigger): TriggerMessageVariant
     {
         if ([] === $adaylar) {
             throw new \LogicException('Aday varyant kalmadı (T4 norm filtresi tüm seti elemiş olabilir).');
@@ -137,6 +155,14 @@ class TriggerMessageSelector
                 $mevcutIndex = $i;
                 break;
             }
+        }
+
+        $sonIndex = count($adaylar) - 1;
+
+        // YAPIŞKAN SON VARYANT (2026-12-27): başa dönmek yerine son varyantta kalınır.
+        // Gerekçe: {@see self::YAPISKAN_SON_VARYANT}.
+        if ($mevcutIndex === $sonIndex && isset(self::YAPISKAN_SON_VARYANT[$trigger->value])) {
+            return $adaylar[$sonIndex];
         }
 
         $sonrakiIndex = (null !== $mevcutIndex ? $mevcutIndex + 1 : 0) % count($adaylar);

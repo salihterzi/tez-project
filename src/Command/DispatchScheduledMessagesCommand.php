@@ -52,6 +52,14 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 )]
 class DispatchScheduledMessagesCommand extends Command
 {
+    /**
+     * T1'in engel sorusu olan varyant numarası (2026-12-27, kullanıcı kararı). Katalogdaki
+     * {@see \App\Service\TriggerMessageCatalog::t1Normal()} üçüncü varyantıyla BİRLİKTE
+     * güncellenmeli — ikisi ayrışırsa öğrenci engel sorusunu alır ama yanıtı T1Response ile
+     * çözülmeye çalışılır ve sessizce tanınmaz.
+     */
+    private const int T1_ENGEL_VARYANTI = 3;
+
     public function __construct(
         private readonly ScheduledMessageRepository $scheduledMessageRepository,
         private readonly StudentProfileRepository $studentProfileRepository,
@@ -314,7 +322,17 @@ class DispatchScheduledMessagesCommand extends Command
                     $this->messageSelector->recordSent($kayit->getStudentId(), $kayit->getTrigger(), $kayit->getVariantNo(), $simdi);
 
                     if (EngagementTrigger::T1 === $kayit->getTrigger()) {
-                        $profil->setPendingFlowStep(FlowStep::T1YanitiBekleniyor);
+                        // 2026-12-27: T1'in ÜÇÜNCÜ varyantı bir tırmanmadır — "başlamak ister
+                        // misin?" değil "niçin başlayamadın?" sorar ve M1'in buton setini
+                        // kullanır (bkz. WhatsAppTemplate::T1Secenek3). Dolayısıyla yanıtı
+                        // T1Response değil BarrierType ile çözülmeli, yani adım EngelBekleniyor.
+                        // Varyant numarası üzerinden ayrılıyor: şablon adına bakmak, ad
+                        // değiştiğinde (bu projede sık) sessizce bozulurdu.
+                        $profil->setPendingFlowStep(
+                            self::T1_ENGEL_VARYANTI === $kayit->getVariantNo()
+                                ? FlowStep::EngelBekleniyor
+                                : FlowStep::T1YanitiBekleniyor
+                        );
                     } else {
                         // T2 (Normal+Sınav Öncesi) / T3 (Normal+Sınav Öncesi) / T4 (Normal+Sınav
                         // Öncesi) kendi seçenek mesajları (templates.docx Bölüm 3) K1/K2/K3/K4

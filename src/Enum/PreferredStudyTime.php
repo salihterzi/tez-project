@@ -22,32 +22,34 @@ enum PreferredStudyTime: string
     case Gece = 'Gece';
 
     /**
-     * Bu kaba dilimi temsil eden tek bir saat — {@see \App\Service\EngagementFlowService::zamanSaatYanitiIsle()}
-     * bunu {@see \App\Entity\StudentProfile::setPreferredMessageTime()}'a yazar (kullanıcı
-     * kararı: ayrı bir "kesin saat" sorusu yerine mevcut 3 seçenekli soru bir temsilci saate
-     * eşlenir — "Öğleden sonra" WhatsApp'ın şablon başına 3 buton sınırı nedeniyle
-     * `templates.docx`'in son halinde kaldırılmıştı (2026-10-04), 2026-10-12'de kullanıcı
-     * kararıyla "Gece" yerine "Öğle" seçeneği getirildi — Sabah/Öğle/Akşam). O kaldırma
-     * YALNIZCA BUTON SETİ içindir: 2026-12-08'de "Gece" ankete geri eklendi ({@see self::Gece}),
-     * M1'in buton seti değişmedi. `Değişken`
-     * için tek bir saat anlamlı olmadığından `null` döner — zaten `zamanSaatYanitiIsle()`'ın
-     * beklediği WhatsApp butonlarında (`EngagementFlowMessages::ZAMAN_SAAT_SORUSU`) bu seçenek
-     * hiç sunulmuyor, pratikte ulaşılmaz ama tip güvenliği için ele alınır.
+     * Bu dilimin BAŞLANGIÇ SAATİ — gönderim saati olarak kullanılan değer (2026-12-30).
+     *
+     * Tasarım: `reports/zamanlama-dilim-plani.md` §2.1. Mesaj, öğrencinin beyan ettiği
+     * dilimin BAŞINDA gönderilir; böylece öğrenci dilimin tamamını önünde bulur. Dilimin
+     * ortasına ya da bir "temsilci saate" göndermek, dilimin ilk yarısını kaçırmak demekti.
+     * Eski `temsilciSaat()` metodu (09:00 / 13:00 / 19:00 / 23:00) 2026-12-30'da SİLİNDİ;
+     * eski eşleme `reports/degisken_kararlari.md` md. 7'de kayıtlıdır.
+     *
+     * PHP DİLİM SINIRLARINI BİLMEZ — yalnızca bu dört saati bilir. Python kolona dilimin
+     * başlangıç saatini yazar, PHP de iki saati doğrudan karşılaştırır; "13:30 hangi dilime
+     * düşer" sorusu PHP'de hiç sorulmaz. Ortak sözleşme dört *aralık* değil dört *saat*,
+     * sapma yüzeyi 8 sayıdan 4'e iner (`zamanlama-uygulama-listesi.md` T3, çözüm 1).
+     *
+     * SINIRLARIN TEK SAHİBİ `python/dilim.py`'dir. Oradaki `DILIM_BASLANGIC` ile bu match
+     * bloğu AYNI dört saati vermek ZORUNDADIR; iki ucuz bekçi testi bunu her iki dilde de
+     * çiviliyor (T3, çözüm 3).
+     *
+     * `Değişken` için `null` döner — öğrenci "beni bir dilime sabitleme" demiştir; bu
+     * eksik veri DEĞİL, beyan edilmiş bir kategoridir (plan §2.3) ve gözlem zincirine
+     * örtük izin sayılır.
      */
-    public function temsilciSaat(): ?\DateTimeImmutable
+    public function baslangicSaati(): ?\DateTimeImmutable
     {
         return match ($this) {
             self::Sabah => new \DateTimeImmutable('09:00'),
-            self::Ogle => new \DateTimeImmutable('13:00'),
-            self::Aksam => new \DateTimeImmutable('19:00'),
-            // 2026-12-08 (kullanıcı kararı): "Gece" ankette sunuluyor ve 23:00'a eşleniyor.
-            // Bu, gerçekten 23:00-23:15 arasında WhatsApp mesajı gönderileceği anlamına gelir
-            // (dispatcher 15 dakikada bir koşuyor) — bedeli karar alınırken kabul edildi, ama
-            // onam formunda gece gönderimi AÇIKÇA belirtilmelidir. Kalıcı bir kilit değil:
-            // 14 günlük deneme penceresinden sonra öğrencinin kendi etkileşiminden türeyen bir
-            // gözlem 4 saatten fazla saparsa ({@see \App\Service\MessageTimePriorityResolver})
-            // tercihin önüne geçer.
-            self::Gece => new \DateTimeImmutable('23:00'),
+            self::Ogle => new \DateTimeImmutable('12:00'),
+            self::Aksam => new \DateTimeImmutable('17:00'),
+            self::Gece => new \DateTimeImmutable('22:00'),
             self::Degisken => null,
         };
     }
@@ -67,9 +69,10 @@ enum PreferredStudyTime: string
      * metinleri), ve "Öğleden sonra" (v12'nin `Öğle` karşılığı). Büyük/küçük harf,
      * çoklu boşluk ve tire çeşitleri önemsizdir.
      *
-     * `Öğleden sonra (12:00–17:00)` → {@see self::Ogle} (13:00) eşlemesi bilinçli: enum değeri
-     * `Öğle` olarak KALIYOR, çünkü değeri değiştirmek `columnDefinition` + migration + mevcut
-     * 11 satırın dönüşümü demek ve temsilci saat (13:00) aralığın içinde kalıyor.
+     * `Öğleden sonra (12:00–17:00)` → {@see self::Ogle} eşlemesi bilinçli: enum değeri `Öğle`
+     * olarak KALIYOR, çünkü değeri değiştirmek `columnDefinition` + migration + mevcut 11
+     * satırın dönüşümü demek. 2026-12-30: gönderim saati artık 13:00 (temsilci) değil 12:00
+     * (dilimin başı), yani etiket ile saat TAM olarak hizalandı.
      */
     public static function fromAnketEtiketi(string $etiket): ?self
     {
@@ -108,12 +111,42 @@ enum PreferredStudyTime: string
     }
 
     /**
-     * {@see \App\Enum\BarrierType::fromButonMetni()} ile aynı mantık — bkz. `WhatsAppTemplate::ZamanSaatSorusu`.
-     * Enum değerleri buton metinleriyle birebir aynı olduğu için `tryFrom()`'a sarmalayıcı
-     * (diğer enum'larla aynı arayüz, {@see \App\Service\WebhookYanitRouter} için).
+     * Buton metninden VEYA ÖĞRENCİNİN SERBESTÇE YAZDIĞI metinden dilimi çözer.
+     *
+     * 2026-12-30'A KADAR bu metot yalnızca `self::tryFrom($metin)` idi: birebir eşleşme ve
+     * BÜYÜK/KÜÇÜK HARFE DUYARLI. "Gece" çalışıyordu, "gece" çalışmıyordu, "akşamları" hiç
+     * çalışmıyordu. Bu bir tuzaktı çünkü WhatsApp'ın şablon başına **3 buton** sınırı
+     * yüzünden dördüncü dilim (Gece) buton olarak sunulamıyor — öğrencinin onu YAZMASI
+     * gerekiyor (plan İP-C).
+     *
+     * Artık {@see self::anketNormalize()} kullanılır: kırılmaz boşluk (U+00A0), dar boşluk
+     * (U+202F), en/em dash ve eksi işareti düzleştirilir; Türkçe `İ`/`I` doğru küçültülür
+     * (`mb_strtolower('İ')` tek bir `i` ÜRETMEZ — testle bulundu, 2026-12-08). Çoklu boşluk
+     * tek boşluğa iner.
+     *
+     * TAM METİN KABUL EDİLİR: `fromAnketEtiketi()`'nin tanıdığı aralıklı etiketler
+     * ("Akşam (17:00-22:00)") burada da çözülür — öğrenci formdaki ifadeyi kopyalarsa
+     * çalışması gerekir.
+     *
+     * ÇIKIŞ NİYETİ ÖNCELİKLİDİR: serbest metin kabul etmek, "mesaj göndermeyi durdur"
+     * gibi bir ifadenin yanlışlıkla dilim sanılması riskini doğurur. Çözüm bu metotta
+     * değil, denetleyicinin sırasındadır — çıkış dalı `WhatsAppWebhookController`'da
+     * dilim dalından ÖNCE çalışır (T5). Buradaki varyant listesi de kasıtlı olarak DAR
+     * tutulmuştur: yalnızca zaman bildiren ifadeler.
      */
     public static function fromButonMetni(string $metin): ?self
     {
-        return self::tryFrom($metin);
+        $n = self::anketNormalize($metin);
+
+        return match ($n) {
+            'sabah', 'sabahları', 'sabahleyin', 'sabahçıyım' => self::Sabah,
+            'öğle', 'öğlen', 'öğleyin', 'öğleden sonra', 'öğlenleri' => self::Ogle,
+            'akşam', 'akşamları', 'akşamleyin', 'akşamüstü' => self::Aksam,
+            'gece', 'geceleri', 'gece yarısı', 'geç saatler', 'geç saatlerde' => self::Gece,
+            'değişken', 'belirli bir saat yok', 'farketmez', 'fark etmez' => self::Degisken,
+            // Aralıklı form etiketleri (öğrenci formdan kopyalayabilir) — tek kaynak
+            // `fromAnketEtiketi()`; burada TEKRARLANMAZ, oraya devredilir.
+            default => self::fromAnketEtiketi($metin),
+        };
     }
 }

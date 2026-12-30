@@ -5,6 +5,7 @@ namespace App\Service;
 use App\Enum\EngagementTrigger;
 use App\Enum\EnrollmentMotivation;
 use App\Enum\Persona;
+use App\Enum\PreferredStudyTime;
 use App\Enum\WeeklyHoursAvailable;
 
 /**
@@ -44,12 +45,28 @@ final class EngagementFlowMessages
 
     // --- Bölüm 5: 72 saat yanıtsızlık hatırlatması -----------------------------------------
 
+    /**
+     * 2026-12-28 (kullanıcı kararı) — `_v1` → `_v2`: "görüşmeyeli uzun zaman oldu" ifadesi
+     * KALDIRILDI.
+     *
+     * NİYE: o cümle bir YOKLUK İDDİASI kuruyordu ve Günlük Kontrol kanalı aktifken olgusal
+     * olarak YANLIŞTI — öğrenciye dün mesaj gönderilmiş olabilir, "görüşmedik" demek yanlış.
+     * (2026-12-28'de gerçek bir gönderimle telefonda okundu ve doğrulandı.) Yerine gerçekten
+     * doğru olan olgu söyleniyor: SORU CEVAPLANMADI.
+     *
+     * 2026-10-09 kararının özü korundu: bu hâlâ pasif bir "cevap bekliyoruz" metni değil,
+     * aksiyon alınabilir bir soru. Butonlar ({@see \App\Enum\Hatirlatma72SaatResponse}) ve
+     * yönlendirme DEĞİŞMEDİ — yalnızca gövde.
+     *
+     * Şablon adı `_v2` olmak ZORUNDA: Meta APPROVED bir şablonun gövdesi yerinde
+     * değiştirilemez, kod bir şey sanır Meta başka şey gönderir (proje kuralı).
+     */
     public static function hatirlatma72Saat(string $ad, Persona $persona): string
     {
         return match ($persona) {
-            Persona::GencYakinlik => "Selam {$ad}, görüşmeyeli uzun zaman oldu 🙂 E-kampüste ders çalışmaya ne dersin?",
-            Persona::YetiskinYakinlik => "Merhaba {$ad}, görüşmeyeli uzun zaman oldu. E-kampüste ders çalışmak ister misiniz?",
-            Persona::IleriYasYakinlik => "Merhaba {$ad}, görüşmeyeli uzun zaman oldu, hiç merak etmeyin. E-kampüste ders çalışmak ister misiniz?",
+            Persona::GencYakinlik => "Selam {$ad} 🙂 Birkaç gün önceki soru hâlâ açık — e-kampüste ders çalışmaya ne dersin?",
+            Persona::YetiskinYakinlik => "Merhaba {$ad}, birkaç gün önceki soru hâlâ açık. E-kampüste ders çalışmak ister misiniz?",
+            Persona::IleriYasYakinlik => "Merhaba {$ad}, birkaç gün önceki soru hâlâ açık, hiç acelesi yok. E-kampüste ders çalışmak ister misiniz?",
         };
     }
 
@@ -101,13 +118,32 @@ final class EngagementFlowMessages
         };
     }
 
-    /** "Öğleden sonra" kaldırıldı (bkz. proje kararı 2026-10-04) — 3 seçenek: Sabah/Akşam/Gece. */
+    /**
+     * Saat sorusu. Butonlar Sabah / Öğle / Akşam — dördüncü dilim (Gece) WhatsApp'ın şablon
+     * başına **3 buton** sınırı yüzünden buton olarak sunulamıyor.
+     *
+     * 2026-12-30 (İP-C): metne *"ya da **Gece** yazabilirsiniz"* eklendi. Önceden Gece
+     * seçeneği hiçbir yerde GÖRÜNMÜYORDU: ankette vardı, M1 akışında yoktu, ve öğrenci
+     * yazarsa da `fromButonMetni()` yalnızca birebir "Gece"yi tanıyordu — "gece" bile
+     * çalışmıyordu. Artık hem metin seçeneği duyuruyor hem de
+     * {@see \App\Enum\PreferredStudyTime::fromButonMetni()} büyük/küçük harf ve çekimli
+     * biçimleri ("geceleri", "gece yarısı") tanıyor.
+     *
+     * ŞABLON SÜRÜMÜ GEREKMEZ: bu mesaj öğrencinin kendi yanıtına karşılık, 24 saatlik
+     * pencere içinde `whatsAppClient` ile gönderiliyor (bkz.
+     * {@see \App\Controller\WhatsAppWebhookController}'daki ilgili blok) — Meta'da saklanan
+     * bir gövde değil.
+     *
+     * Saatler artık dilimin BAŞIDIR (09:00 / 12:00 / 17:00 / 22:00), temsilci saati değil —
+     * bu yüzden metinde somut saat verilmiyor: dilim adı ile gönderim saati arasındaki
+     * eşleme tasarıma aittir ve değişebilir (plan §2.1).
+     */
     public static function zamanSaatSorusu(Persona $persona): string
     {
         return match ($persona) {
-            Persona::GencYakinlik => 'Güzel seçim 🙂 Haftada 1 kısa oturuma göre ayarlıyorum — sana en rahat gelen saat hangisi?',
-            Persona::YetiskinYakinlik => 'Güzel bir tercih. Haftada 1 kısa oturuma göre ayarlıyorum — size en rahat gelen saat aralığı hangisi olur?',
-            Persona::IleriYasYakinlik => 'Güzel bir tercih. Haftada 1 kısa oturuma göre ayarlıyorum — size en uygun gelen saat aralığı hangisi olur?',
+            Persona::GencYakinlik => 'Güzel seçim 🙂 Haftada 1 kısa oturuma göre ayarlıyorum — sana en rahat gelen saat hangisi? Geç saatleri tercih ediyorsan "Gece" yazman yeterli.',
+            Persona::YetiskinYakinlik => 'Güzel bir tercih. Haftada 1 kısa oturuma göre ayarlıyorum — size en rahat gelen saat aralığı hangisi olur? Geç saatleri tercih ediyorsanız "Gece" yazmanız yeterli.',
+            Persona::IleriYasYakinlik => 'Güzel bir tercih. Haftada 1 kısa oturuma göre ayarlıyorum — size en uygun gelen saat aralığı hangisi olur? Geç saatleri tercih ediyorsanız "Gece" yazmanız yeterli.',
         };
     }
 
@@ -264,6 +300,40 @@ final class EngagementFlowMessages
      * Şablon onayı GEREKMEZ: reaktif mesaj (24 saatlik yanıt penceresi), Meta şablon
      * tavanından slot tüketmiyor.
      */
+    /**
+     * Öğrenci tek başına bir dilim adı yazarak gönderim saatini güncellediğinde giden onay
+     * (2026-12-30, İP-H) — {@see self::gunSayisiGuncellendi()}'nin eşi, reaktif gönderilir
+     * (şablon gerekmez).
+     *
+     * SAATİ AÇIKÇA SÖYLER: öğrenci "Akşam" yazdı, biz 17:00'de göndereceğiz — dilim adı ile
+     * saat arasındaki eşleme tasarıma ait ve öğrencinin bilmediği bir şey. Söylenmezse
+     * öğrenci kendi kafasındaki "akşam"a göre bekler ve mesaj başka saatte gelir.
+     *
+     * NE ZAMAN YÜRÜRLÜĞE GİRECEĞİNİ DE SÖYLER: bugün kuyruğa girmiş mesaj eski saatiyle
+     * gider. "Yarından itibaren" demezsek öğrenci değişikliğin işlemediğini sanır.
+     *
+     * `Değişken` ayrı kol: tek bir saat anlamlı değil, gönderim gözleme düşer. Öğrenciye
+     * "erişimine göre ayarlayacağım" denir — ezme değil, zaten beyan ettiği şey.
+     */
+    public static function zamanDilimiGuncellendi(PreferredStudyTime $yeniDeger, Persona $persona): string
+    {
+        $saat = $yeniDeger->baslangicSaati()?->format('H:i');
+
+        if (null === $saat) {
+            return match ($persona) {
+                Persona::GencYakinlik => 'Tamamdır 🙂 Sabit bir vakit belirlemiyorum — mesajları erişimlerine göre ayarlayacağım. Dilediğin zaman bir vakit yazarak değiştirebilirsin.',
+                Persona::YetiskinYakinlik => 'Tamamdır. Sabit bir vakit belirlemiyorum — mesajları erişimlerinize göre ayarlayacağım. Dilediğiniz zaman bir vakit yazarak değiştirebilirsiniz.',
+                Persona::IleriYasYakinlik => 'Tamamdır. Sabit bir vakit belirlemiyorum — mesajları erişimlerinize göre ayarlayacağım. Dilediğiniz zaman bir vakit yazarak değiştirebilirsiniz.',
+            };
+        }
+
+        return match ($persona) {
+            Persona::GencYakinlik => sprintf('Tamamdır 🙂 Bundan sonra mesajlarını %s (%s) gönderiyorum — yarından itibaren geçerli.', mb_strtolower($yeniDeger->value, 'UTF-8'), $saat),
+            Persona::YetiskinYakinlik => sprintf('Tamamdır. Bundan sonra mesajlarınızı %s (%s) gönderiyorum — yarından itibaren geçerli.', mb_strtolower($yeniDeger->value, 'UTF-8'), $saat),
+            Persona::IleriYasYakinlik => sprintf('Tamamdır. Bundan sonra mesajlarınızı %s (%s) gönderiyorum — yarından itibaren geçerli.', mb_strtolower($yeniDeger->value, 'UTF-8'), $saat),
+        };
+    }
+
     public static function gunSayisiGuncellendi(WeeklyHoursAvailable $yeniDeger, Persona $persona): string
     {
         $gunMetni = $yeniDeger->value;
@@ -338,7 +408,7 @@ final class EngagementFlowMessages
      * kuyruğundan geçmediği için `oturum_kaynagi` ile ayırt edilemiyor, bağlam
      * {@see \App\Entity\StudentProfile::$tanitimYanitiBekleniyorAt} işaretçisinden okunuyor).
      *
-     * İÇERİK T0'IN KENDİ SÖZÜYLE HİZALI: `tanitim_t0_v2_*` gövdesi "ankette belirttiğin
+     * İÇERİK T0'IN KENDİ SÖZÜYLE HİZALI: `tanitim_t0_v3_*` gövdesi "ankette belirttiğin
      * çalışma günlerine göre gelecek" ve "arada bir de kısa bir durum sorusu gelebilir"
      * diyor; bu metin aynı iki şeyi tekrarlar, yeni bir söz vermez. Üçüncü cümle öğrencinin
      * gerçekten yapabileceği tek ayarı söylüyor (bkz.
@@ -545,6 +615,59 @@ final class EngagementFlowMessages
      * Ton suçlayıcı değil: "geçersiz yanıt" denmez, çünkü öğrenci yanlış bir şey yapmıyor —
      * yalnızca beklenen biçimi kullanmıyor.
      */
+    /**
+     * Bayat buton basışı, AÇIK bir akış adımı varken (2026-12-27,
+     * `sessizlik-tasarimi-taslak.md` §3.2).
+     *
+     * {@see self::secenekHatirlatmasi()}'ndan farkı: o "yazdığın metni tanımadım" diyor ve
+     * basmış olan birine "butona bas" önerdiği için kafa karıştırıcı kalıyordu. Bu metin
+     * HANGİ mesajın butonu olduğunu söylüyor — öğrencinin kafasındaki soruyu cevaplayan kısım o.
+     *
+     * "Geçersiz" / "zamanı geçti" BİLEREK kullanılmıyor: ikisi de öğrenciye "geç kaldın" diyor,
+     * oysa kusur onun değil — WhatsApp eski mesajların butonlarını geri çekmeye izin vermiyor.
+     * "Önceki bir mesaja ait" olgusal ve kusur atfetmiyor.
+     */
+    public static function bayatBasisAkisAcik(Persona $persona): string
+    {
+        return match ($persona) {
+            Persona::GencYakinlik => 'Bu seçenek önceki bir mesaja ait olduğu için işleme almadım 🙂 Şu an bekleyen soru en son gönderdiğim mesajda — oradaki butonlardan birine dokunman yeterli.',
+            Persona::YetiskinYakinlik => 'Bu seçenek önceki bir mesaja ait olduğu için işleme alınmadı. Şu an bekleyen soru en son gönderdiğimiz mesajda; oradaki seçeneklerden birini işaretlemeniz yeterli.',
+            Persona::IleriYasYakinlik => 'Bu seçenek önceki bir mesaja ait olduğu için işleme alınmadı, merak etmeyin. Şu an bekleyen soru en son gönderdiğimiz mesajda; size uygun olduğunda oradaki seçeneklerden birini işaretlemeniz yeterli.',
+        };
+    }
+
+    /** Bayat buton basışı, bekleyen bir akış YOKKEN (2026-12-27). */
+    public static function bayatBasisAkisKapali(Persona $persona): string
+    {
+        return match ($persona) {
+            Persona::GencYakinlik => 'Bu seçenek önceki bir mesaja ait 🙂 Şu an bekleyen bir soru yok, bir sonraki mesajımda görüşürüz.',
+            Persona::YetiskinYakinlik => 'Bu seçenek önceki bir mesaja ait. Şu an bekleyen bir soru yok; bir sonraki mesajımızda görüşmek üzere.',
+            Persona::IleriYasYakinlik => 'Bu seçenek önceki bir mesaja ait. Şu an bekleyen bir soru yok; bir sonraki mesajımızda görüşmek üzere.',
+        };
+    }
+
+    /**
+     * Bayat basış, DURDURMA niyeti taşıyan bir butona (2026-12-27).
+     *
+     * EMOJİ YOK: ayrılmaya çalışan birine güler yüz göstermek savsaklama gibi okunur.
+     *
+     * İKİ YOL DA SÖYLENİYOR, çünkü butonsuz kalınca `Mesaj göndermeyin`'in karşılığı olan ARA
+     * VERME serbest metinle erişilemiyor — yalnızca mutlak çıkış erişilebilir. Tek yolu
+     * söylemek, "şimdilik dur" diyen öğrencinin niyetini "ayrılıyorum"a TIRMANDIRMAK olurdu
+     * (ikisi 2026-11-26 kararıyla bilerek farklı: biri `silence_until`, öteki `mesaj_cikisi_at`).
+     *
+     * Tırnak içindeki ifade {@see \App\Controller\WhatsAppWebhookController::CIKIS_IFADESI}
+     * ile BİREBİR aynı olmalı — eşleşme tam dizgi, en ufak fark çıkışı erişilemez kılar.
+     */
+    public static function bayatCikisNiyeti(Persona $persona): string
+    {
+        return match ($persona) {
+            Persona::GencYakinlik => 'Bu seçenek önceki bir mesaja ait olduğu için işleme almadım. Mesajları tamamen durdurmak istiyorsan "mesaj göndermeyi durdur" yazman yeterli; kısa bir ara vermek istersen bir sonraki mesajdaki seçenekleri kullanabilirsin.',
+            Persona::YetiskinYakinlik => 'Bu seçenek önceki bir mesaja ait olduğu için işleme alınmadı. Mesajları tamamen durdurmak isterseniz "mesaj göndermeyi durdur" yazmanız yeterli; kısa bir ara vermek isterseniz bir sonraki mesajdaki seçenekleri kullanabilirsiniz.',
+            Persona::IleriYasYakinlik => 'Bu seçenek önceki bir mesaja ait olduğu için işleme alınmadı. Mesajları tamamen durdurmak isterseniz "mesaj göndermeyi durdur" yazmanız yeterli; kısa bir ara vermek isterseniz bir sonraki mesajdaki seçenekleri kullanabilirsiniz.',
+        };
+    }
+
     public static function secenekHatirlatmasi(Persona $persona): string
     {
         return match ($persona) {
@@ -589,6 +712,14 @@ final class EngagementFlowMessages
      * — "düz" hali: öğrencinin gözlem gününde, son gönderilen mesajdan bu yana gerçek erişim
      * TESPİT EDİLEMEDİĞİNDE gider. Haftalık çalışma günü sayısının (`weekly_hours_available`) öğrenci
      *
+     * 2026-12-30 (kullanıcı kararı) — `_v3` → `_v4`: self-servis notu TEK CÜMLEDE İKİ EKSENİ
+     * birden duyuruyor (gün sayısı + zaman dilimi). Niçin: dilim self-servisi kodda vardı ama
+     * HİÇBİR YERDE ilan edilmiyordu; doz her mesajda ilan edildiği için herkeste çalışıyor,
+     * dilim ise yalnızca kendiliğinden deneyende çalışıyordu. Özellikle (a) beyanı olmayan
+     * öğrenci — saatini sistem seçiyor, haftalık değiştiriyor ve ona sapma sorusu hiç gitmiyor;
+     * (b) vardiyalı çalışan — deseni iki haftada bir dönüyor, hiçbir kestirim onu takip edemez,
+     * tek çözümü kendi yazması. İki ayrı cümle yerine tek cümle: mesaj zaten uzun.
+     *
      * TERİM NOTU (2026-11-10): metindeki "sıklığı değiştirmek istersen" ifadesi, aynı akıştaki
      * {@see self::gunSayisiGuncellendi()} onayıyla terim olarak HİZALI DEĞİL (o metin artık
      * "çalışma günü sayısı" diyor). Bu metin PROAKTİF bir Meta şablonu olduğu için
@@ -602,9 +733,9 @@ final class EngagementFlowMessages
     public static function gunlukHatirlatmaDuz(string $ad, Persona $persona): string
     {
         return match ($persona) {
-            Persona::GencYakinlik => "Selam {$ad}, bugün çalışma günlerinden biri 🙂 Hazır olduğunda aşağıdaki butondan e-kampüs'e geçebilirsin. Not: sıklığı değiştirmek istersen haftada kaç gün istediğini (1-7 arası) yazman yeterli.",
-            Persona::YetiskinYakinlik => "Merhaba {$ad}, bugün çalışma günlerinizden biri. Hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: sıklığı değiştirmek isterseniz haftada kaç gün istediğinizi (1-7 arası) yazmanız yeterli.",
-            Persona::IleriYasYakinlik => "Merhaba {$ad}, bugün çalışma günlerinizden biri. Kendi hızınızda, hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: sıklığı değiştirmek isterseniz haftada kaç gün istediğinizi (1-7 arası) yazmanız yeterli.",
+            Persona::GencYakinlik => "Selam {$ad}, bugün çalışma günlerinden biri 🙂 Hazır olduğunda aşağıdaki butondan e-kampüs'e geçebilirsin. Not: haftada kaç gün mesaj istediğini (1-7 arası) ya da hangi vakti tercih ettiğini (Sabah, Öğleden sonra, Akşam, Gece) yazman yeterli.",
+            Persona::YetiskinYakinlik => "Merhaba {$ad}, bugün çalışma günlerinizden biri. Hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: haftada kaç gün mesaj istediğinizi (1-7 arası) ya da hangi vakti tercih ettiğinizi (Sabah, Öğleden sonra, Akşam, Gece) yazmanız yeterli.",
+            Persona::IleriYasYakinlik => "Merhaba {$ad}, bugün çalışma günlerinizden biri. Kendi hızınızda, hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: haftada kaç gün mesaj istediğinizi (1-7 arası) ya da hangi vakti tercih ettiğinizi (Sabah, Öğleden sonra, Akşam, Gece) yazmanız yeterli.",
         };
     }
 
@@ -613,12 +744,28 @@ final class EngagementFlowMessages
      * mesajdan bu yana GERÇEK erişim tespit edildiğinde (yani hatırlatmaya gerek kalmadan
      * kendiliğinden devam ettiğinde) gider. Aynı sıklık-güncelleme bilgisi burada da var.
      */
+    /**
+     * 2026-12-28 (kullanıcı kararı) — `_v3` → `_v4`: "son zamanlarda güzel bir tempo
+     * yakaladınız" ifadesi KALDIRILDI.
+     *
+     * NİYE: metin bir EĞİLİM iddia ediyordu ("son zamanlarda", "tempo") ama seçim kuralının
+     * ölçtüğü şey TEK BİR OLAY — son gönderilen mesajdan sonra erişim olup olmadığı
+     * ({@see \App\Command\EvaluateDailyTriggersCommand}'ın `$erisimVarMi` hesabı). İddia ile
+     * veri uyuşmuyordu ve mesaj kaydını okuyan biri bunu görürdü.
+     *
+     * DERECELENDİRME TERCİH EDİLMEDİ (erişim sayısına göre "yüksek/orta övgü"): üç yeni
+     * kalibre edilmemiş eşik getirirdi, övgüyü takdirden NOTA çevirirdi, ve projenin bilinçli
+     * olarak `social_comparison_optin` kapısının arkasına koyduğu karşılaştırmayı izinsiz geri
+     * getirirdi. Ayrıca mevcut kural tezin birincil sonucuyla (mesajı izleyen 24 saatte erişim)
+     * HİZALI; kümülatif sayıya bağlanması mesaj başına etki ile dönem eğilimini tek mesajda
+     * karıştırırdı. Çözüm bu yüzden ölçüyü değil METNİ düzeltmek oldu.
+     */
     public static function gunlukHatirlatmaOvgu(string $ad, Persona $persona): string
     {
         return match ($persona) {
-            Persona::GencYakinlik => "Selam {$ad}, son zamanlarda güzel bir tempo yakaladın, helal olsun 💪 Devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsin. Not: sıklığı değiştirmek istersen haftada kaç gün istediğini (1-7 arası) yazman yeterli.",
-            Persona::YetiskinYakinlik => "Merhaba {$ad}, son zamanlarda güzel bir tempo yakaladınız, bunu takdir ediyoruz. Devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: sıklığı değiştirmek isterseniz haftada kaç gün istediğinizi (1-7 arası) yazmanız yeterli.",
-            Persona::IleriYasYakinlik => "Merhaba {$ad}, son zamanlarda güzel bir tempo yakaladınız, bunu takdir ediyoruz. Kendi hızınızda devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: sıklığı değiştirmek isterseniz haftada kaç gün istediğinizi (1-7 arası) yazmanız yeterli.",
+            Persona::GencYakinlik => "Selam {$ad}, son mesajımızdan sonra göz atmışsın — güzel 💪 Devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsin. Not: haftada kaç gün mesaj istediğini (1-7 arası) ya da hangi vakti tercih ettiğini (Sabah, Öğleden sonra, Akşam, Gece) yazman yeterli.",
+            Persona::YetiskinYakinlik => "Merhaba {$ad}, son mesajımızdan sonra göz atmışsınız — güzel. Devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: haftada kaç gün mesaj istediğinizi (1-7 arası) ya da hangi vakti tercih ettiğinizi (Sabah, Öğleden sonra, Akşam, Gece) yazmanız yeterli.",
+            Persona::IleriYasYakinlik => "Merhaba {$ad}, son mesajımızdan sonra göz atmışsınız — güzel. Kendi hızınızda devam etmek için aşağıdaki butondan e-kampüs'e geçebilirsiniz. Not: haftada kaç gün mesaj istediğinizi (1-7 arası) ya da hangi vakti tercih ettiğinizi (Sabah, Öğleden sonra, Akşam, Gece) yazmanız yeterli.",
         };
     }
 }

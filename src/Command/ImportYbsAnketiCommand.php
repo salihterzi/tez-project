@@ -3,6 +3,7 @@
 namespace App\Command;
 
 use App\Entity\StudentProfile;
+use App\Enum\DilimKaynagi;
 use App\Enum\EnrollmentMotivation;
 use App\Enum\PreferredStudyTime;
 use App\Enum\SocialComparisonOptin;
@@ -61,11 +62,12 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Idempotent: `student_profile` satırı yoksa oluşturulur, varsa üzerine yazılır (upsert) —
  * anket düzeltme/yeniden gönderim durumunda güvenle tekrar çalıştırılabilir.
  *
- * `preferredStudyTime` özel durumu: sadece `student_profile.preferred_study_time`'ı DEĞİL,
- * {@see \App\Service\EngagementFlowService::zamanSaatYanitiIsle()} ile AYNI şekilde
- * `preferred_message_time`'ı da ({@see PreferredStudyTime::temsilciSaat()} üzerinden) yazar
- * — böylece anketten gelen tercih, M1 akışından gelen tercihle TAMAMEN aynı yoldan
+ * `preferredStudyTime` özel durumu: `student_profile.preferred_study_time`'a yazılır ve
+ * {@see \App\Service\EngagementFlowService::zamanSaatYanitiIsle()} ile AYNI yoldan
  * {@see \App\Service\MessageTimePriorityResolver}'a girer (kullanıcı kararı 2026-10-13).
+ * 2026-12-30: ikinci yazım (`preferred_message_time`) kaldırıldı — o kolon silindi, beyanın
+ * tek yetkili kaynağı `preferred_study_time`; saate çevrimi gönderim anında
+ * {@see PreferredStudyTime::baslangicSaati()} yapar.
  */
 #[AsCommand(
     name: 'app:import-ybs-anketi',
@@ -162,6 +164,7 @@ class ImportYbsAnketiCommand extends Command
         $bulunamadiSayisi = 0;
         /** @var list<array{0: int, 1: ?WeeklyHoursAvailable, 2: WeeklyHoursAvailable}> */
         $dozOlaylari = [];
+        $dilimOlaylari = [];
         $alanUyarilari = [
             'studentTerm' => 0,
             'weeklyHoursAvailable' => 0,
@@ -205,8 +208,13 @@ class ImportYbsAnketiCommand extends Command
 
             [$saat, $cokluDilim] = $this->parsePreferredStudyTime($row['preferredStudyTime']);
             if (null !== $saat) {
-                $profil->setPreferredStudyTime($saat);
-                $profil->setPreferredMessageTime($saat->temsilciSaat(), $this->saat->now());
+                // 2026-12-30: `preferred_message_time` kolonu silindi (tek yetkili kaynak
+                // `preferred_study_time`); damgayı artık setter'ın kendisi vuruyor.
+                // Dilim olayları da doz olaylarıyla AYNI gerekçeyle kuyruğa alınıyor — bkz.
+                // yukarıdaki yorum ve {@see self::dilimOlaylariniBosalt()}.
+                $oncekiDilim = $profil->getPreferredStudyTime();
+                $profil->setPreferredStudyTime($saat, $this->saat->now());
+                $dilimOlaylari[] = [$profil->getStudent()->getOgrenciNo(), $oncekiDilim, $saat];
                 if ($cokluDilim) {
                     ++$alanUyarilari['preferredStudyTimeCoklu'];
                 }
@@ -233,11 +241,13 @@ class ImportYbsAnketiCommand extends Command
             if (0 === ++$islenen % self::BATCH_SIZE) {
                 $this->entityManager->flush();
                 $dozOlaylari = $this->dozOlaylariniBosalt($dozOlaylari);
+                $dilimOlaylari = $this->dilimOlaylariniBosalt($dilimOlaylari);
             }
         }
 
         $this->entityManager->flush();
         $this->dozOlaylariniBosalt($dozOlaylari);
+        $this->dilimOlaylariniBosalt($dilimOlaylari);
 
         return [$islenen, $bulunamadiSayisi, $alanUyarilari];
     }
@@ -256,6 +266,30 @@ class ImportYbsAnketiCommand extends Command
 
         foreach ($olaylar as [$ogrenciNo, $eski, $yeni]) {
             $this->profilDegisiklikGecmisi->dozKaydet($ogrenciNo, $eski, $yeni, WeeklyHoursKaynagi::Anket, $simdi);
+        }
+
+        return [];
+    }
+
+    /**
+     * Kuyruktaki dilim olaylarını `profil_degisiklik_gecmisi`'ne yazar (2026-12-30) —
+     * {@see self::dozOlaylariniBosalt()}'ın eşi, aynı flush kuralına tabi.
+     *
+     * NİÇİN KAYNAK AYRIMI ŞART: bu komut 53 binden fazla profile aynı değeri yazıyor. Kaynak
+     * `anket` olarak işaretlenmezse, öğrencinin KENDİ hamlesi (dilim adı yazarak ya da M1
+     * butonuyla) toplu içe aktarımla aynı torbaya düşer ve tezin "öğrenci zamanını kendi
+     * ayarladı mı" sorusu yanıtlanamaz hâle gelir ({@see \App\Enum\DilimKaynagi}).
+     *
+     * @param list<array{0: int, 1: ?PreferredStudyTime, 2: PreferredStudyTime}> $olaylar
+     *
+     * @return list<array{0: int, 1: ?PreferredStudyTime, 2: PreferredStudyTime}> boş liste
+     */
+    private function dilimOlaylariniBosalt(array $olaylar): array
+    {
+        $simdi = $this->saat->now();
+
+        foreach ($olaylar as [$ogrenciNo, $eski, $yeni]) {
+            $this->profilDegisiklikGecmisi->dilimKaydet($ogrenciNo, $eski, $yeni, DilimKaynagi::Anket, $simdi);
         }
 
         return [];
@@ -302,8 +336,8 @@ class ImportYbsAnketiCommand extends Command
      *    bunlar enum değerleriyle eşleşmiyor; eşleme
      *    {@see PreferredStudyTime::fromAnketEtiketi()}'nde (kırılmaz boşluk/en-dash dayanıklı).
      * 2. **Çoklu seçim** — form "birden fazla seçenek işaretleyebilirsiniz" diyor, ama
-     *    `preferred_study_time` TEK bir değer ve {@see PreferredStudyTime::temsilciSaat()} TEK
-     *    bir saat dönüyor. Birden fazla dilim işaretlenmişse **ilk tanınan** dilim kullanılır
+     *    `preferred_study_time` TEK bir değer ve {@see PreferredStudyTime::baslangicSaati()}
+     *    TEK bir saat dönüyor. Birden fazla dilim işaretlenmişse **ilk tanınan** dilim kullanılır
      *    ve çağıran tarafa `true` bildirilir; komut bunu ayrı bir uyarı satırı olarak yazar,
      *    yani seçim sessizce yutulmaz. Kalıcı çözüm formu tek seçime çevirmek ya da listeyi
      *    ayrı bir kolonda saklamaktır (bkz. TODO).

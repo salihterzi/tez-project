@@ -155,10 +155,15 @@ lint-all: ## php -l (tüm src) + lint:container
 	docker compose exec -T php sh -c 'find /app/src -name "*.php" -exec php -l {} \;' | grep -v "No syntax errors" || echo "src temiz"
 	docker compose exec -T php bin/console lint:container
 
-senaryolar: ## Senaryo süitlerini koştur (S3-S6)
+# DİKKAT: bu hedef VERİ SİLER ve dönem içinde ÇALIŞTIRILMAMALIDIR. Betikler
+# `DELETE FROM scheduled_message WHERE sent_at IS NULL` (TÜM öğrencilerin bekleyen kuyruğu) ve
+# `UPDATE student_profile SET silence_until='2028-12-31' WHERE student_id<>2572` (herkesi
+# susturur) çalıştırıyor. Dönem başlangıcı: 2027-02-23.
+senaryolar: ## Senaryo süitlerini koştur (S3-S7) — DÖNEM İÇİNDE ÇALIŞTIRMA, veri siler
 	sh test-senaryolari/s4.sh
 	sh test-senaryolari/s5.sh
 	sh test-senaryolari/s6.sh
+	sh test-senaryolari/s7.sh
 	sh test-senaryolari/s3.sh
 
 olcum-metin: ## Metin kodlama ölçümünü yeniden üret (TABLO A-D)

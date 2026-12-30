@@ -203,7 +203,8 @@ Persona `app:send-tanitim --dry-run` çıktısındaki şablon ekinden okunur.
 | **S3.0** | `dogum_tarihi='1988-04-06'`, `cinsiyet='E'` | YY |
 | **S3.1** | aynı doğum, `cinsiyet='K'` | **YY — DEĞİŞMEZ** (cinsiyet artık okunmuyor) |
 | **S3.2** | `'2002-02-24'` → dönem başı 24 yaş | GY |
-| **S3.3** | `'2002-02-22'` → 25 yaş | YY |
+| **S3.3** | `'2002-02-22'` → 25 yaş | **GY** — *2026-12-29'da eşik 24→25 oldu (Arnett 2000, s. 469); eski beklenti YY idi* |
+| **S3.3b** | `'2001-02-22'` → 26 yaş | YY — *yeni Yetişkin alt sınırı* |
 | **S3.4** | `'1962-02-22'` → 65 yaş | IY |
 | **S3.5** | `'2002-05-01'` → dönem başı 24, Mayıs'ta 25 | **iki tarihte de GY** (yaş dönem başına sabit) |
 | **S3.6** | `'1976-02-29'` artık gün → 50 yaş | YY, hata yok |
@@ -255,13 +256,14 @@ Haftalık sayaçlar düz tutulur ki T3 araya girmesin; `son_erisim` yakın tutul
 
 | # | kohort · hedef | Tarih | Medyan → eşik | Beklenen |
 |---|---|---|---|---|
-| **S5.1** | 20 · 5 | 2027-04-13 (h8) | 20 → 14,0 | **T4** |
-| **S5.2** | 20 · 5 | 2027-03-23 (h5) | 20 → 14,0 | — (kontrol noktası değil) |
-| **S5.3** | 1 · 0 | 2027-04-13 | 1 → 0,70 | **—** · *eşik 1'in altında: yakalanan küme T1'in alt kümesi. **Eski kodda T4 verirdi*** |
-| **S5.4** | 2 · 1 | 2027-04-13 | 2 → 1,40 | **T4** · sınır: 1 erişimli öğrenci yakalanır, T1'den ayrı |
+| **S5.1** | 20 · 5 | 2027-04-13 (h8) | 20 → 10,0 | **T4** |
+| **S5.2** | 20 · 5 | 2027-03-23 (h5) | 20 → 10,0 | — (kontrol noktası değil) |
+| **S5.3** | 1 · 0 | 2027-04-13 | 1 → 0,50 | **—** · *eşik 1'in altında: yakalanan küme T1'in alt kümesi. **Eski kodda T4 verirdi*** |
+| **S5.4** | 2 · 1 | 2027-04-13 | 2 → **1,00** | **—** · *ön koşul `> 1` SAĞLANMAZ (tam 1,00). 2026-12-29'da oran 0,70→0,50 olunca değişti; eski eşik 1,40 idi ve T4 verirdi* |
 | **S5.5** | 0 · 0 | 2027-04-13 | 0 → 0,00 | — |
 | **S5.6** | 20 · 5 | 2027-04-10 | — | — (**Sınav Günü**, T1–T4 tamamen kapalı) |
-| **S5.7** | 20 · 5 | 2027-03-16 (h4) | 20 → 14,0 | **T4** |
+| **S5.7** | 20 · 5 | 2027-03-16 (h4) | 20 → 10,0 | **T4** |
+| **S5.8** | 3 · 1 | 2027-04-13 | 3 → 1,50 | **T4** · *yeni ön koşul sınırı: 1 erişimli öğrenci ancak kohort medyanı **3**'e ulaşınca yakalanır — 0,70'te 2 yetiyordu*  |
 
 **S5.7 notu:** kontrol noktası haftaları [4, 8, 12] ilke olarak korundu. Referans veride
 4. haftada gerçek kohort medyanı 0 olduğu için orada tetiklenmez — bu bir kusur değil, beyan

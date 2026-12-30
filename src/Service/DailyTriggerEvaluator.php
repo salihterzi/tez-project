@@ -55,6 +55,39 @@ class DailyTriggerEvaluator
     /** T1: dönem başlangıcından bu yana en az bu kadar gün geçmiş olmalı. */
     private const int T1_MIN_DAYS_SINCE_TERM_START = 7;
 
+    /**
+     * KÜRESEL SESSİZLİK eşiği (gün) — son DİNLEYEN mesajdan bu kadar gün geçtiyse bu öğrenci
+     * için tüm proaktif kanallar durur (2026-12-27, kullanıcı kararı;
+     * `sessizlik-tasarimi-taslak.md` §1.2).
+     *
+     * Muhakemeye dayanandır, kalibre edilmemiştir — ve öyle etiketlenmelidir (2026-12-29'da
+     * yeniden onaylandı; kategori H).
+     *
+     * GEREKÇE 2026-12-29'DA YENİDEN YAZILDI. Eski hâli şuydu: "7 seçildi çünkü tetikleyici
+     * tarafındaki mevcut ufuk da 72+72 ≈ 6 gün." O cümle ARTIK VAR OLMAYAN bir ufka atıf
+     * yapıyordu: 72+72'lik iki aşamalı döngü, tam da bu kuralın YERİNE GEÇTİĞİ mekanizmadır ve
+     * aynı gün (2026-12-27) kaldırılmıştır. Zincir —
+     *     7 gün ← ~6 gün ← 72+72 ← 144 ≤ 168 ← iki aşamalı döngü (KALDIRILDI)
+     * — kökünde geçersizdir. Süreklilik argümanı olarak savunulabilir, ARİTMETİK GEREKÇE
+     * olarak sunulamaz (bkz. {@see \App\Service\ResponseFollowUpPolicy::YANITSIZLIK_ESIGI_SAAT},
+     * aynı tuzağın kaynağı).
+     *
+     * YÜRÜRLÜKTEKİ GEREKÇE: 7 = TAKVİM HAFTASI, yani haftalık sıklık sınırının penceresiyle
+     * aynı birim ({@see \App\Service\MessageFrequencyPolicy}, sayaç ISO hafta tabanlı); ayrıca
+     * kaldırılan iki aşamalı döngünün ~6 günlük ufkuyla SÜREKLİLİK sağlar.
+     *
+     * AYNI ZAMANDA BİR DOZ PARAMETRESİDİR: yanıt vermeyen öğrenci için müdahalenin toplam
+     * süresini ve en kötü durumda alınacak mesaj sayısının üst sınırını belirler. Kalibrasyonu,
+     * sessizliğe giren öğrencilerin yeniden etkileşime geçme olasılığının gün bazında
+     * dağılımını gerektirir; bu veri pilot öncesinde MEVCUT DEĞİLDİR.
+     *
+     * NİYE VAR: sistem bir HATIRLATICIDIR, asistan değil — "bazen açılıp kapanan bir yayın"
+     * (kullanıcı çerçevesi). Yayının dinleyeni olmadığında durması doğru davranıştır. Bugüne
+     * kadar bu ilkenin yalnızca YARISI uygulanıyordu: tetikleyici kanalı kendini susturuyor,
+     * Günlük Kontrol kanalı susmuyordu (jüri oturumu 01, S3).
+     */
+    private const int SESSIZLIK_ESIGI_GUN = 7;
+
     /** T2: normal fazda, son erişimden bu yana eşik (gün). 2026-10-22 kullanıcı kararı:
      * "bir hafta" — 2024/2 geçmiş dönem verisiyle yapılan F1-optimum kalibrasyonu (bkz.
      * python/t2_esik_kalibrasyonu.py) 30 gün civarını işaret etmişti, ama bu, daha
@@ -107,8 +140,57 @@ class DailyTriggerEvaluator
     /** T4: yalnızca bu hafta kontrol noktalarında değerlendirilir (dönem başından itibaren, 1-indeksli). */
     private const array T4_KONTROL_NOKTALARI_HAFTA = [4, 8, 12];
 
-    /** T4: kümülatif erişim, kohort medyanının bu oranının altında kalırsa tetiklenir. */
-    private const float T4_KOHORT_ORANI = 0.7;
+    /**
+     * T4: kümülatif erişim, kohort medyanının bu oranının altında kalırsa tetiklenir.
+     *
+     * 2026-12-29 (kullanıcı kararı): **0,70 → 0,50.** Oran artık taranmış bir eğri
+     * üzerinde BEYAN EDİLMİŞ bir işletim noktasıdır (kategori I → C); öncesinde izi
+     * sürülemiyordu (`Donem_Mesaj_Takvimi_ve_Sablonlari.docx`'ten devralınmış görünüyor).
+     * Üretici betik: `python/betikler/t4_kohort_orani.py`.
+     *
+     * ÖLÇÜM (2024/2 = Şubat-Haziran 2025, 53.431 öğrenci, 12. hafta kontrol noktası —
+     * 4. ve 8. hafta ön koşulu sağlamadığı için SESSİZ, bkz. {@see self::T4_MIN_ANLAMLI_ESIK}).
+     * Sonuç, kontrol noktasından SONRAKİ ayrık pencerede tanımlı (tahmin edici sonucun
+     * parçası olmasın diye):
+     *
+     *   oran | tetiklenen pay | kaldıraç | duyarlılık
+     *   0,20 |     %29,7      |  1,68×   |   %49,7     <- kaldıraç tepesi
+     *   0,30 |     %32,8      |  1,67×   |   %54,7
+     *   0,50 |     %38,9      |  1,63×   |   %63,2     <- SEÇİLEN
+     *   0,70 |     %44,4      |  1,57×   |   %69,8     <- eski değer
+     *   1,00 |     %49,5      |  1,52×   |   %75,1     <- düpedüz "medyanın altında"
+     *
+     * NİÇİN 0,50 — veri bir optimum DAYATMIYOR, eğri düz (kaldıraç uçtan uca
+     * 1,52×-1,68×, yani %10). Seçim bu yüzden beyan edilmiş bir ölçütle yapıldı ve o
+     * ölçüt duyarlılık DEĞİL: kopacak öğrenciyi yakalamak T1'in (hiç erişim yok) ve
+     * T2'nin (7 gün sessiz) işidir, ikisi de T4'ten yüksek önceliklidir. T4'ün kendine
+     * ait işi NORM KARŞILAŞTIRMASI tekniğini denemektir (Münscher, Vetter ve Scheuerle,
+     * 2016 — sosyal referans noktası) ve o teknik ancak karşılaştırma GERÇEKTEN
+     * anlamlıyken çalışır.
+     *
+     * 0,70'in sorunu eğrinin en kötü yerinde durmasıydı: hacmi ödüyor ama isabet satın
+     * almıyordu. Düpedüz "medyanın altında" kuralından (ki o, medyanın TANIMI gereği
+     * kohortun yarısını yakalar) yalnızca 0,05× daha isabetliyken yine kohortun
+     * neredeyse yarısına dokunuyordu. 12. haftada medyan 16 iken eşik 11,2 demekti;
+     * 11 erişimi olan öğrenciye "diğerlerine kıyasla daha az etkileşimdesiniz" demek
+     * olgusal olarak doğru ama RETORİK olarak savunulamaz.
+     *
+     * 0,50'de eşik 8 olur — "medyanın yarısı kadar bile erişimi yok". Projenin kendi
+     * sözlüğüyle de tutarlı: {@see self::T3_DUSUS_ORANI}'nda "yarılanma" tanımsal birim
+     * olarak ilan edildi (2026-12-29).
+     *
+     * NİÇİN DAHA AŞAĞI DEĞİL: 0,20'de eşik 3,2 olur ve yakalanan küme T1'in kümesine
+     * yakınsar — 0,10'da kaldıraç zaten DÜŞÜYOR (1,64×), grup o kadar daralıyor ki
+     * sinyal kayboluyor. Alt sınır ampirik değil TAKSONOMİKTİR.
+     *
+     * SINIRLILIKLAR (tezde raporlanmalı):
+     * - Tek dönemin TEK kontrol noktasından ölçüldü; 4. ve 8. hafta sessizdi.
+     * - Kohort medyanı popülasyonu AÇIK SORU: üretim sıfır erişimlileri DÂHİL ediyor
+     *   (aşağıda, `?? 0`) ve medyan 16 çıkıyor; yalnızca >= 1 erişimlilerde 20. Eşik
+     *   buna göre 8,0 ya da 10,0 olur.
+     * - Şubat-Haziran 2026 verisi gelince aynı betikle YENİDEN koşulmalı.
+     */
+    private const float T4_KOHORT_ORANI = 0.5;
 
     /**
      * T4 ÖN KOŞULU (2026-11-07, kullanıcı kararı): kontrol noktasında olmak yetmez, kohort
@@ -164,6 +246,11 @@ class DailyTriggerEvaluator
 
         $ogrenciNolar = $this->ogrenciRepository->findAllOgrenciNolar();
         $silenceUntilByStudent = $this->studentProfileRepository->findSilenceUntilByStudent();
+        // Küresel sessizlik girdileri (2026-12-27). İkisi de toplu okunuyor — bu metot 53 bin
+        // öğrenciyle çağrılıyor, öğrenci başına sorgu OOM'a giden yoldur (2026-10-20'de bir kez
+        // yaşandı, bkz. EvaluateDailyTriggersCommand'in Günlük Kontrol döngüsündeki not).
+        $sonDinleyenByStudent = $this->studentProfileRepository->findSonDinleyenMesajByStudent($ogrenciNolar);
+        $ilkGidenByStudent = $this->studentProfileRepository->findIlkGidenMesajByStudent($ogrenciNolar);
         $erisimOzetleri = $this->erisimOzetiRepository->findByStudentIds($ogrenciNolar);
 
         $termGunSayisi = $today < $termBaslangici ? 0 : $termBaslangici->diff($today)->days;
@@ -199,6 +286,41 @@ class DailyTriggerEvaluator
                 continue;
             }
 
+            // KÜRESEL SESSİZLİK (2026-12-27): dinleyen yoksa yayın kapanır.
+            //
+            // TABAN ÇİZGİSİ ÜÇ DEĞERİN EN YENİSİ ve `silence_until`'ın orada olması ŞART
+            // (kullanıcı kararı — taslağın ilk hâlindeki hatanın düzeltmesi): öğrenci "1 hafta
+            // sonra" dediğinde o basış sayacı sıfırlıyor ama ara boyunca mesaj gönderilmediği
+            // için yeni gelen mesaj da olamıyordu; ara bittiği gün sayaç çoktan eşiğe varmış
+            // oluyor ve öğrencinin İSTEDİĞİ ara kalıcı sessizliğe dönüşüyordu — üstelik kapanış
+            // metni ona "belirlediğin zamanda tekrar yazarım" diye söz vermişken.
+            //
+            // `ilkGiden` tabanı, hiç yazmamış öğrenci için gerekli; yoksa sayaç hiç başlamaz.
+            // Hiç proaktif temas da olmamışsa (henüz hiçbir şey gönderilmemiş) yayın KAPANMAZ.
+            $taban = $this->sessizlikTabani(
+                $sonDinleyenByStudent[$ogrenciNo] ?? null,
+                $silenceUntil,
+                $ilkGidenByStudent[$ogrenciNo] ?? null,
+            );
+            // GÜN BAZINDA karşılaştırma (2026-12-28 düzeltmesi, S7/C1 senaryosundan): `diff()->days`
+            // tam 24 saatlik blok sayıyor, yani taban 10:00'daysa ve `$today` gece yarısıysa
+            // 7 takvim günü 6 olarak hesaplanıyordu — eşik, son mesajın SAATİNE göre kayıyordu.
+            // Kural günle ifade edildiği için taban da güne normalize ediliyor.
+            $tabanGunu = $taban?->setTime(0, 0);
+            $yayinKapali = null !== $tabanGunu
+                && $tabanGunu < $today
+                && $tabanGunu->diff($today)->days >= self::SESSIZLIK_ESIGI_GUN;
+
+            // YAYIN KAPALIYKEN DE TETİKLEYİCİ HESAPLANIR, erken çıkılmaz (2026-12-28 düzeltmesi,
+            // S7/E1 senaryosundan). Eskiden burada `trigger: null` ile `continue` ediliyordu;
+            // sonucu şuydu: faz sınırı yeniden denemesi hakkı verilse bile GÖNDERİLECEK
+            // tetikleyici olmuyordu ve deneme sessizce boşa gidiyordu.
+            //
+            // Sorumluluk ayrımı: bu sınıf OLGU üretir ("tetikleyici şu, yayın kapalı"), gönderip
+            // göndermeme POLİTİKASI {@see \App\Command\EvaluateDailyTriggersCommand}'a aittir —
+            // `silence_until` dalı bunun istisnası, orada tetikleyici hiç hesaplanmaz çünkü
+            // öğrencinin açık talebi var ve hiçbir koşulda gönderilmeyecek.
+
             $sonErisim = $ozet['sonErisimTarihi'] ?? null;
             $gecenGun = null !== $sonErisim ? $today->diff($sonErisim)->days : null;
             $buHafta = $ozet['buHaftaErisimSayisi'] ?? 0;
@@ -218,7 +340,7 @@ class DailyTriggerEvaluator
                 default => null,
             };
 
-            $sonuclar[] = new EngagementTriggerResult($ogrenciNo, $trigger, false, $gecenGun, $kumulatif);
+            $sonuclar[] = new EngagementTriggerResult($ogrenciNo, $trigger, false, $gecenGun, $kumulatif, yayinKapali: $yayinKapali);
         }
 
         return $sonuclar;
@@ -252,5 +374,30 @@ class DailyTriggerEvaluator
         return 0 === $n % 2
             ? ($degerler[$orta - 1] + $degerler[$orta]) / 2
             : (float) $degerler[$orta];
+    }
+
+    /**
+     * Küresel sessizlik sayacının taban çizgisi: üç değerin EN YENİSİ (2026-12-27).
+     *
+     * - son dinleyen gelen mesaj → öğrenci konuştuysa sayaç oradan başlar
+     * - `silence_until` → öğrencinin İSTEDİĞİ ara, bittiği an sayacı sıfırlar
+     * - ilk proaktif temas → hiç konuşmamış öğrencide sayacın başlangıcı
+     *
+     * Üçü de yoksa `null` döner ve yayın kapanmaz: henüz hiçbir şey gönderilmemiş bir öğrenciyi
+     * "sessiz" saymak anlamsız olurdu.
+     */
+    private function sessizlikTabani(?string $sonDinleyen, ?\DateTimeImmutable $silenceUntil, ?string $ilkGiden): ?\DateTimeImmutable
+    {
+        $adaylar = array_filter([
+            null !== $sonDinleyen ? new \DateTimeImmutable($sonDinleyen) : null,
+            $silenceUntil,
+            null !== $ilkGiden ? new \DateTimeImmutable($ilkGiden) : null,
+        ]);
+
+        if ([] === $adaylar) {
+            return null;
+        }
+
+        return max($adaylar);
     }
 }

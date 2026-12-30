@@ -2,7 +2,7 @@
 #
 # Üç betik 02:30'daki karar motorundan ÖNCE çalışır ve sıra ZORUNLUDUR:
 #   1) ogrenci_erisim_ozeti.py → ogrenci_erisim_ozeti (T1-T4'ün okuduğu tablo)
-#   2) mesaj_zamanlamasi_hibrit.py → observed_time_window_* (saat)
+#   2) mesaj_zamanlamasi_dilim.py → observed_time_window_* (gönderim saati = dilimin başı)
 #   3) mesaj_zamanlamasi_gun_hibrit.py → observed_days (gün)
 #
 # Bu betikler çalışmazsa sistem SESSİZCE bayat tahminle devam eder; 2026-11-11'de
@@ -18,5 +18,17 @@ SHELL=/bin/sh
 PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 
 30 1 * * * . /app/cron.env; cd /app && python ogrenci_erisim_ozeti.py        >> /app/var/log/python-ozet.log 2>&1
-40 1 * * * . /app/cron.env; cd /app && python mesaj_zamanlamasi_hibrit.py     >> /app/var/log/python-saat.log 2>&1
+# 2026-12-30 — YÖNTEM DEĞİŞİKLİĞİ: `mesaj_zamanlamasi_hibrit.py` (sürekli dairesel saat
+# kestirimi) buradan ÇIKARILDI, yerine `mesaj_zamanlamasi_dilim.py` (modal dilim + beş
+# kademeli zincir) geldi. Gerekçe: reports/zamanlama-dilim-plani.md (K6, F1).
+# İKİSİ BİRLİKTE KOŞMAMALI — aynı üç kolona yazıyorlar, hangisinin kazandığı koşum
+# sırasına kalırdı. Eski betik SİLİNMEDİ (üretimdeki mevcut değerleri o üretti, tezde
+# yöntem karşılaştırması için gerekli) ama artık yalnızca ELLE çağrılır.
+#
+# HAFTALIK YAZIM: betik her gece HESAPLAR, `student_profile`'a yalnızca PAZARTESİ yazar
+# (karar Y4 / tuzak T8). Kapı betiğin İÇİNDEDİR, cron'da değil — hesap her gün üretilip
+# loglanabilsin, yalnızca UPDATE pazartesiye bağlı olsun diye. Cron'u haftalığa çekmek
+# ara günlerde tabloyu bayatlatırdı.
+# `--zorla` ASLA buraya yazılmamalı: haftalık kadansı sessizce iptal eder.
+40 1 * * * . /app/cron.env; cd /app && python mesaj_zamanlamasi_dilim.py      >> /app/var/log/python-saat.log 2>&1
 50 1 * * * . /app/cron.env; cd /app && python mesaj_zamanlamasi_gun_hibrit.py >> /app/var/log/python-gun.log  2>&1
