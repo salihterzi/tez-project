@@ -64,23 +64,60 @@ final class PreferredStudyTimeTest extends TestCase
     }
 
     /**
-     * `v12` formunun GERÇEK etiketleri — docx'ten okunan karakterlerle birebir: boşluklar
-     * **kırılmaz boşluk** (U+00A0), aralık çizgisi **en dash** (U+2013). Düz boşluk/tire ile
-     * yazılmış bir eşleme bu testte düşer; bu yüzden kaçış dizileri kasıtlı olarak açık yazıldı.
+     * FORMDAKİ ETİKETLERİN TAMAMI — örnek bir tanesi DEĞİL.
+     *
+     * 2026-12-31'de bu testin eksikliği gerçek bir hataya yol açtı: form etiketleri tasarımla
+     * hizalanırken (`Sabah (06:00-12:00)` → `(09:00-12:00)`, `Gece (22:00 sonrası)` →
+     * `Gece ve erken sabah (22:00-09:00)`) `fromAnketEtiketi()` güncellenmedi ve beş etiketin
+     * İKİSİ çözülemez hâle geldi. Test o sırada yalnızca ESKİ etiketleri sayıyordu, dolayısıyla
+     * yeşil kaldı — kaçmasının sebebi tam olarak buydu.
+     *
+     * Bu yüzden tablo artık formun GÜNCEL beş etiketini de, geriye dönük içe aktarım için
+     * korunan ESKİ etiketleri de tek tek sayıyor. Form metni değişirse bu tablo da değişmeli;
+     * değişmezse test düşer ve beyan sessizce kaybolmaz.
+     *
+     * KARAKTERLER DOCX'TEN BİREBİR: boşluklar **kırılmaz boşluk** (U+00A0), aralık çizgisi
+     * **en dash** (U+2013). Düz boşluk/tire ile yazılmış bir eşleme bu testte düşer; kaçış
+     * dizileri bu yüzden kasıtlı olarak açık yazıldı.
      */
-    public function testV12AnketEtiketleriTaninir(): void
+    public function testAnketEtiketlerininTamamiTaninir(): void
     {
-        $beklenen = [
-            "Sabah\u{00A0}(06:00\u{2013}12:00)" => PreferredStudyTime::Sabah,
+        $guncel = [
+            "Sabah\u{00A0}(09:00\u{2013}12:00)" => PreferredStudyTime::Sabah,
             "Öğleden\u{00A0}sonra\u{00A0}(12:00\u{2013}17:00)" => PreferredStudyTime::Ogle,
             "Akşam\u{00A0}(17:00\u{2013}22:00)" => PreferredStudyTime::Aksam,
+            "Gece\u{00A0}ve\u{00A0}erken\u{00A0}sabah\u{00A0}(22:00\u{2013}09:00)" => PreferredStudyTime::Gece,
+            "Değişken" => PreferredStudyTime::Degisken,
+        ];
+
+        foreach ($guncel as $etiket => $dilim) {
+            self::assertSame(
+                $dilim,
+                PreferredStudyTime::fromAnketEtiketi($etiket),
+                'GÜNCEL form etiketi çözülemiyor: '.$etiket,
+            );
+        }
+
+        // ESKİ etiketler — daha önce toplanmış yanıtlar hâlâ içe aktarılabilmeli.
+        $eski = [
+            "Sabah\u{00A0}(06:00\u{2013}12:00)" => PreferredStudyTime::Sabah,
             "Gece\u{00A0}(22:00\u{00A0}sonrası)" => PreferredStudyTime::Gece,
             "Belirli\u{00A0}bir\u{00A0}saat\u{00A0}yok" => PreferredStudyTime::Degisken,
         ];
 
-        foreach ($beklenen as $etiket => $dilim) {
-            self::assertSame($dilim, PreferredStudyTime::fromAnketEtiketi($etiket), 'v12 etiketi: '.$etiket);
+        foreach ($eski as $etiket => $dilim) {
+            self::assertSame(
+                $dilim,
+                PreferredStudyTime::fromAnketEtiketi($etiket),
+                'ESKİ form etiketi geriye dönük çözülmeli: '.$etiket,
+            );
         }
+
+        self::assertCount(
+            count(PreferredStudyTime::cases()),
+            $guncel,
+            'enum\'a dilim eklendi ama formun güncel etiket tablosu güncellenmedi',
+        );
     }
 
     /** Eski form, M1 buton metinleri ve yazım çeşitleri de kabul edilmeli. */

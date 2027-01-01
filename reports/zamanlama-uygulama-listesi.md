@@ -15,9 +15,10 @@ dosya düzeyindedir ve bağımlılık sırasına dizilmiştir.
 | **İP-A** Python modal dilim | ✅ **Uygulandı** | YENİ dosya `python/mesaj_zamanlamasi_dilim.py`; eski `..._hibrit.py` cron'dan çıktı ama silinmedi |
 | **İP-B** PHP resolver | ✅ **Uygulandı** | `FARK_ESIGI_SAAT` + `DENEME_PENCERESI_GUN` silindi; `preferred_message_time` kolonu düşürüldü |
 | **İP-G** haftalık yazım | ✅ **Uygulandı** | Yazım kapısı betiğin içinde (pazartesi); `--zorla` yalnızca yöntem geçişi için |
-| **İP-D** anket formu | ⬜ Yapılmadı | docx; etik kurul dosyası kapanmadan |
+| **İP-D** anket formu | ✅ **Form güncellendi** | Soru 6 (veto) eklendi, Soru 5/7 tek seçim, saat etiketleri hizalandı, numaralar düzeltildi. Randomizasyon cümlesi kullanıcı tarafından kaldırıldı |
+| **İP-D2** gün vetosu (kod) | ⬜ Yazılmadı | Form hazır; kolon + süzgeç + doğrulama kuralları bekliyor (§9b) |
 | **İP-H** saat self-servis | ✅ **Kod tamam**, şablonlar bekliyor | Self-servis dalı + `!$butonBasisiMi` kapısı + ayrı oturum bayrağı + `DilimKaynagi` + `YanitTipi::DilimAdi` + 9 uçtan uca test. Kalıcı not `_v4`/`_v5`'e yazıldı ama **Meta'ya yüklenmedi** |
-| **İP-E** sapma varyantı | ⬜ Yapılmadı | Tasarımı karara bağlandı (aşağıda); üç kolon + üç şablon gerekiyor. **Sıralama tersine çevrildi:** İP-H önce yapıldı — kalıcı not hem herkese ulaşıyor hem kolon/durum makinesi istemiyor |
+| **İP-E** sapma varyantı | ✅ **Kod tamam**, şablonlar bekliyor | Durum makinesi + üç kolon + üçüncü varyant + bayatlık doğrulaması + "kalsın" dalı + 7 test yazıldı. Üç şablon `templates.json`'da ama **Meta'ya yüklenmedi** (Z5b'nin onayı bekleniyor). Sıralama bilinçli olarak tersine çevrilmişti: İP-H önce yapıldı, çünkü tavanı güvenli kılan şey kalıcı ilandır |
 
 ~~**AÇIK TEHLİKE — cron imaja gömülü.**~~ ✅ **ÇÖZÜLDÜ (2026-12-30):** imaj yeniden kuruldu, konteyner recreate edildi, cron doğrulandı.
 
@@ -32,10 +33,13 @@ güncellendi, bekçi sorgusu temiz. Pencere dışı öğrenci **5.257 → 0**, e
 **23:59 → 22:00**, farklı saat değeri **1.404 → 4**. Geçiş öncesi yedek:
 `yedek_saat_20261230` tablosu.
 
-**AÇIK TEHLİKE — ŞABLONLAR META'DA YOK.** Kod `gunluk_kontrol_duz_v4_*` ve
-`gunluk_kontrol_ovgu_v5_*` adlarını kullanıyor; `templates.json`'a eklendi (108 kayıt) ama
-`app:create-templates` ÇALIŞTIRILMADI. **Bu yapılmadan ve Meta onayı gelmeden Günlük Kontrol
-kanalı gönderemez.** Eski `_v3` / `ovgu_v4` silinmemeli (ad 4 hafta kilitli).
+**ŞABLONLAR YÜKLENDİ, ONAY BEKLİYOR (2026-12-31).** Altı şablon Meta'ya gönderildi, hepsi
+**PENDING**; Metada toplam 107 → **113 / 250**. Gönderim öncesi jeton, ad çakışması, tavan ve
+altı gövde tek tek denetlendi. Eski `duz_v3_*` / `ovgu_v4_*` APPROVED olarak duruyor ve
+silinmiyor (ad 4 hafta kilitli, yetim şablonun maliyeti yok).
+
+**Kalan pencere:** kod `_v4`/`_v5` adlarını kullanıyor ama onay gelmedi — bu arada Günlük
+Kontrol gönderimi olursa dispatcher hata loglar. Risk düşük (telefonlu 10 öğrenci, kuyruk boş).
 
 ---
 
@@ -50,6 +54,9 @@ kanalı gönderemez.** Eski `_v3` / `ovgu_v4` silinmemeli (ad 4 hafta kilitli).
 | Zincir: beyan → bu dönem → geçen yıl → popülasyon → 12:00 (koşullu eşikle) | plan §2.3 |
 | `SORMA_MIN_BIRIM` = 10 (yalnızca normal_hafta) | karar Y1 |
 | Gönderim saati **haftada bir** (pazartesi) güncellenir | karar Y4 / T8 |
+| Gün ekseninde beyan = **çalışılamayan günler** (veto), seçim değil | §9b |
+| Veto öncelikli; **tüm günler vetoluysa doz kazanır** (+ uyarı) | §9b |
+| Veto **yalnızca Günlük Kontrol** kanalını süzer (açık karar) | §9b |
 | `GECMIS_BIRAKMA_ESIGI` = 4 (koşullu) | karar Y2 |
 | `VARSAYILAN_SAAT` 10:00 → **12:00** | karar 10 |
 | **Silinecek:** `FARK_ESIGI_SAAT`, `DENEME_PENCERESI_GUN` | kararlar 7, 8 |
@@ -86,7 +93,7 @@ kestirimini tek başına Gece'ye çekiyor. Üretimde o günlerde **hiç proaktif
 |---|---|
 | `python/mesaj_zamanlamasi_pipeline-v2.py` | `oznitelik_olustur()` sonrası sınav günü olaylarını düşür ya da `faz_ata()`'ya `sinav_gunu` dalı ekle |
 | `python/mesaj_zamanlamasi_hibrit.py` | Aynı filtre — ya da ortak yardımcıdan çağır |
-| `python/mesaj_zamanlamasi_gun_hibrit.py` | **Kontrol et:** gün modeli de aynı kirlilikten etkileniyor mu |
+| `python/mesaj_zamanlamasi_gun_hibrit.py` | ✅ **UYGULANDI (2026-12-31).** Etkileniyordu ve saat modelinden **daha kötü**: dört sınav gününün hepsi Cumartesi/Pazar, sınav fazlarının **%26,6/%27,7'si** o günlerde (`gun_ekseni.py` TABLO 2, materyal + sınav olayı = üretimin gördüğü küme; yalnız materyalde %27,2/%28,6). Hariç tutulunca sıralama tersine döndü (Cumartesi 1.→7.), ilk hedef gün 38.508 öğrencide Cumartesi'den Cuma'ya geçti. `gun_tahmini_gecmisi.hesap_surumu` eklendi (sürüm 2) |
 
 **Doğrulama:** çalıştırmadan önce/sonra `observed_time_window_ara_sinav_oncesi` dağılımı
 karşılaştırılmalı; değişim beklenen yönde (Gece payı düşer) olmalı.
@@ -200,25 +207,104 @@ hassasiyet harmanı yerine zincir gelir.
 
 ---
 
-## 8. İP-E · Uyuşmazlıkta sorma akışı *(opsiyonel — açık karar)*
+## 8. İP-E · Sapma bildirimi *(2026-12-31: YAZILDI)*
+
+**Durum:** ✅ kod tamam · ⬜ üç şablon Meta'ya yüklenmedi (Z5b'nin onayı bekleniyor)
+
+**Niçin:** gözlem beyanı sessizce ezmiyordu ama yerine konan ÖNERİ de yoktu — ölçüm
+hesaplanıyor, kolona yazılıyor ve beyanı olan herkes için yok sayılıyordu. Tasarımın
+"ezmiyoruz, bir kez soruyoruz" vaadinin ikinci yarısı eksikti.
+
+### Mesaj: Günlük Kontrol'ün ÜÇÜNCÜ varyantı
+
+Ayrı bir gönderim **değil** — o gün zaten gidecek mesajın yerine geçiyor: aynı gün, aynı saat,
+aynı URL butonu. **Ek mesaj yok, haftalık yük değişmiyor.** Seçimde sapma önceliklidir (övgü/düz
+her gözlem gününde tekrarlanıyor, sapma dönem başına en fazla iki kez).
+
+Buton yok: e-kampüs butonu `URL` tipinde ve WhatsApp bir şablonda URL ile hızlı-yanıt butonunu
+karıştırmaya izin vermiyor — "Kalsın" butonu koymak günlük mesajın asıl işini feda etmek olurdu.
+Yanıt yolları doz desenine birebir benzer: **dilim adı = evet · `"kalsın"` = hayır · yanıt
+vermemek = geçerli cevap.**
+
+### Durum makinesi
+
+```
+yok ──(Python: sapma + >=10 birim + tavan dolmamış)──► onerilecek
+                                                            │
+                                             (PHP: gönderim BAŞARILI)
+                                                            ▼
+                                                        soruldu ─── yanıt yok ──► KALIR
+                                                            │
+                                    ┌───────────────────────┴──────────────┐
+                               dilim adı yazdı                      "kalsın" yazdı
+                                    │                                      │
+                                    ▼                                      ▼
+                                   yok                               reddedildi
+                                    │                                      │
+                                    └──────────► yok ◄───(Python: dilim DEĞİŞTİ)
+```
+
+Tüm gerekçeler `App\Enum\ZamanGuncellemeDurumu` docblock'unda.
+
+### Üç karar, gerekçeleriyle
+
+**1. Asimetri bilinçli.** Kabul eden ve açıkça reddeden öğrenciye tekrar sorulabilir, hiç yanıt
+vermeyene ASLA. İkisi de katılım sinyali: reddeden okudu, düşündü, cevap verdi. Sessiz kalanı
+tekrar dürtmek bu yeniden tasarımı doğuran şeyin ta kendisi olurdu.
+
+**2. Mesafe kapısı KALDIRILDI.** Önce "ret yalnızca KARŞI dilime geçince yeniden kurulsun"
+(çevrimsel mesafe 2) önerilmişti — dönem içi kaymanın %34,0'ının komşu dilime olduğu ölçümüne
+dayanıyordu (§3.4). **Vardiya senaryosunda çürüdü: Sabah ↔ Gece mesafesi 1'dir** (Gece
+22:00–09:00, saat ekseninde komşu); kapı gündüz/gece vardiyası arasında dönen öğrenciyi — en çok
+ihtiyacı olanı — hiç sormamaya mahkûm ederdi.
+
+**3. Tavan: dönem başına 2 soru**, sonuçtan bağımsız. Kalibre edilmiş eşik DEĞİL, beyan edilmiş
+etik tavan (kategori H). **Tavanı güvenli kılan şey İP-H'dir:** iki kez kabul edip üçüncü kez
+sapan öğrenciye sorulmaz, ama yetenek her mesajda ilan edildiği için dilimini kendi yazabilir.
+Sıralamayı bu yüzden tersine çevirip İP-H'yi önce yaptık.
+
+### İş bölümü ve iki koruma
+
+**Python aday işaretler, PHP gönderim anında DOĞRULAR.** Python birim sayısını bilir (eşik), PHP
+beyanı bilir (karşılaştırma). Öğrenci bayrak yazıldıktan sonra M1'den yeniden beyan etmiş
+olabilir; bayatsa durum sessizce kapatılır ve **tavan sayacı harcanmaz**
+(`sapma_bayati_kapatildi`).
+
+**"Önce gönder sonra kaydet":** durum `soruldu`'ya ve sayaç 1'e, mesaj GERÇEKTEN gittikten sonra
+geçer. Zamanlama anında yapılsaydı gönderilemeyen bir mesaj öğrencinin iki sorusundan birini
+harcardı.
+
+**Python'un yazma kuralı dar:** yalnızca `yok → onerilecek` ve `reddedildi → yok`. `soruldu`'ya
+**asla** dokunmaz — dokunsaydı, her gece sıfırdan koştuğu için "bir kez sorulur" kuralı her gece
+sıfırlanırdı.
+
+### Dosya düzeyinde (yapıldı)
 
 | Dosya | Değişiklik |
 |---|---|
-| `migrations/VersionXXXX.php` | `student_profile.zaman_guncelleme_durumu ENUM('yok','onerilecek','soruldu','reddedildi')` |
-| `src/Entity/StudentProfile.php` | Alan + getter/setter + **`columnDefinition` dizgisi** (CLAUDE.md: enum değişirse elle yazılmış dizgi de güncellenmeli) |
-| `src/Enum/FlowStep.php` | `ZamanGuncellemeOnerisiBekleniyor` |
-| `src/Controller/WhatsAppWebhookController.php` | Gelen mesajda `durum = 'onerilecek'` ve başka bekleyen adım yoksa soruyu **reaktif** gönder |
-| `src/Service/WebhookYanitRouter.php` | Yeni adımın yanıt yönlendirmesi |
-| `src/Service/EngagementFlowService.php` | *Evet* → `setPreferredStudyTime(gözlemDilimi)`, durum `yok` · *Hayır* → `reddedildi` · *Şimdi değil* → `onerilecek` kalır |
-| `src/Service/EngagementFlowMessages.php` | Soru metni + üç buton (üç persona) |
-| `tests/Webhook/` | Uçtan uca: uyuşmazlık → öğrenci yazar → soru gider → Evet → dilim güncellenir → bir daha sorulmaz |
+| `src/Enum/ZamanGuncellemeDurumu.php` | Dört durum + tüm gerekçeler |
+| `migrations/Version20261231140000.php` | `zaman_guncelleme_durumu` ENUM · `zaman_onerisi_dilim` · `zaman_onerisi_sayisi` |
+| `src/Entity/StudentProfile.php` | Üç alan + `columnDefinition` + üç geçiş metodu |
+| `src/Enum/PreferredStudyTime.php` | `fromBaslangicSaati()` — kolonda saat duruyor, mesaj ADI söylüyor |
+| `src/Enum/WhatsAppTemplate.php` | `gunluk_kontrol_sapma_v1` + buton listesi |
+| `src/Service/EngagementFlowMessages.php` | `gunlukHatirlatmaSapma()` (3 parametre) + `zamanDilimiKalsin()` |
+| `src/Command/EvaluateDailyTriggersCommand.php` | Üçüncü varyant + bayatlık doğrulaması + iki sayaç |
+| `src/Command/DispatchScheduledMessagesCommand.php` | Gönderim sonrası `sapmaSorusuSoruldu()` |
+| `src/Controller/WhatsAppWebhookController.php` | `"kalsın"` dalı; self-servis durumu da kapatıyor |
+| `python/mesaj_zamanlamasi_dilim.py` | `sapma_durumlarini_yaz()` + `SAPMA_SORUSU_TAVANI` |
+| `config/whatsapp/templates.json` | 3 yeni şablon (111 kayıt) |
+| `tests/Webhook/SapmaOnerisiTest.php` | 7 test (ret, bağlamsız "kalsın", kabul, başka dilim, sayaç, buton, cümle içi) |
 
-**Sistem YALNIZCA BİR KEZ sorar**, cevap ne olursa olsun. Şablon gerekmez (reaktif).
+### Bayrak düzeltmesi — aynı iş paketinde çıktı
 
-**Risk: yüksek.** Webhook'un gelen mesaj yolunda yeni dal; çıkış niyeti ve mevcut
-`pending_flow_step` ile öncelik çakışması riski.
+`sorma_onerisi` **beyanla karşılaştırma yapmıyordu**: yalnızca "≥ `SORMA_MIN_BIRIM` birim +
+bireysel kademe" diyordu, yani anlamı *"sorulmaya DEĞECEK kadar verisi var"* idi. Raporlanan
+**10.615** bu yüzden aday havuzuydu. Dört koşula çıkarıldı (+ beyan VAR + farklı dilim):
+**10.615 → 3 öğrenci.**
 
----
+Yanında sessiz bir tuzak kapandı: PHP enum'u `Öğle`, `dilim.py` ise `Öğleden sonra` diyor.
+Eşleme olmasaydı **"Öğle" beyan eden her öğrenci sürekli sapma sanılır** ve her hafta gereksiz
+soru üretilirdi.
 
 ## 9. İP-G · Dilim kararlılığı
 
@@ -226,9 +312,138 @@ hassasiyet harmanı yerine zincir gelir.
 
 ---
 
+## 9b. İP-D2 · Gün ekseni: çalışılamayan günler (veto)
+
+**Karar tarihi:** 2026-12-30 · **Durum:** ⬜ yazılmadı, form güncellendi
+
+**Niçin:** gün ekseninde öğrencinin **hiç beyanı yoktu**. Anket yalnızca KAÇ gün sorduğu için
+(*hangi* günler değil) gün seçimi %100 sistemin kararıydı — ve ölçüldü ki satırların yalnızca
+**%16,9'u bireysel**, 4.–7. sıralar **hiç** bireysel değil, öğrencilerin **%57,3'ü** için liste
+baştan sona popülasyon. Buna karşılık Günlük Kontrol mesajı *"bugün çalışma günlerinden biri"*
+diye bir **iddia kuruyor** ve çoğu öğrenci için o iddianın dayanağı yok.
+
+**Niçin "çalışabilirsin" değil "çalışamıyorum":** "hangi gün çalışabilirsin" bir NİYET sorusudur
+ve iyimser cevap alır; "hangi gün çalışamıyorum" bir KISIT sorusudur (iş, vardiya, canlı ders) ve
+öğrenci engellendiği günü müsait olduğu günden çok daha yüksek güvenle bilir. Ayrıca olumlu seçim
+gözlem katmanını tamamen öldürürdü (beyan günleri belirler, gözlem süse döner) ve hedefleme
+kalitesi analizini imkânsızlaştırırdı — veto ise **iş bölümü** kuruyor: öğrenci neyin imkânsız
+olduğunu söyler, sistem kalanlar arasından seçer.
+
+### Kurallar
+
+| Durum | Sonuç |
+|---|---|
+| Veto 0–6 gün, uygun küme ≥ doz | Doz kadar gün, **uygun kümeden** seçilir |
+| Veto 0–6 gün, **uygun küme < doz** | **Doz kapanır:** `etkin_doz = min(doz, 7 − veto)` — öğrenci kendi bıraktığı kadarını alır |
+| **Veto = 7 gün** | **Doz kazanır,** veto yok sayılır **+ uyarı sayacı** |
+
+Son satırın gerekçesi: doz zorunlu (en az 1 gün), veto isteğe bağlı — çelişkide zorunlu olan
+kazanır. Mesaj istemeyenin kendi mekanizması var (`mesaj göndermeyi durdur`); anketten sessizce
+susturulmamalı. **Ama bu bir beyanın üstüne gitmektir**, bu yüzden asıl koruma FORMDADIR:
+*"En fazla 6 gün işaretleyebilirsiniz"* — çelişki hiç doğmaz. Koddaki kural savunma derinliğidir
+ve sessiz kalmaz.
+
+### Dosya düzeyinde
+
+| Dosya | Değişiklik |
+|---|---|
+| `migrations/VersionXXXX.php` | `student_profile.calisilamayan_gunler JSON DEFAULT NULL` — `observed_days` ile aynı desen |
+| `src/Entity/StudentProfile.php` | Alan + getter/setter. **Boş dizi ile `null` AYNI ŞEY DEĞİL:** `[]` = "kısıtım yok" (beyan edilmiş), `null` = soru yanıtlanmadı. Tezde ayrı raporlanır |
+| `src/Service/MessageDispatchScheduler.php` | `kisisellestirilmisGunListesi()`: **önce vetolu günleri çıkar, SONRA doza göre kırp** — sıra önemli, tersi vetolu günü sayıya dahil eder |
+| aynı dosya | `bugunGozlemGunuMu()` vetolu günde `false` dönmeli — Günlük Kontrol kanalının "bugün gidilsin mi" kararı |
+| `src/Command/ImportYbsAnketiCommand.php` | Yeni sütun ayrıştırma (7 gün adı + "Kısıtım yok"); kural 2 ve 3 için uyarı sayaçları (`calisilamayanGunlerTumu`, `calisilamayanGunlerCelisik`) |
+| `src/Service/ProfilDegisiklikGecmisi.php` | Gerekmez — veto dönem içinde değişmiyor (self-servisi yok, bkz. aşağıda) |
+| Python gün modeli | **DEĞİŞMEZ.** Veto PHP tarafında bir gönderim süzgeci, kestirim değil; sıralamayı Python üretmeye devam eder |
+| `tests/Service/MessageDispatchSchedulerTest.php` | Veto × doz çarpışması, yedi veto, boş dizi ↔ null ayrımı, sıra testi (önce çıkar sonra kırp) |
+
+### Kapsam kararı — veto NEYİ susturuyor
+
+Gün filtresi bugün **yalnızca Günlük Kontrol kanalına** uygulanıyor
+(`MessageDispatchScheduler::hedefZaman()`); T1–T4, M1, hatırlatma ve Sınav Günü her zaman
+bugünü hedefliyor (`hedefZamanBugun()`). Veto da **aynı kapsamda** kalır.
+
+Bu formda SÖYLENENLE tutarlı olmalı: *"İşaretlediğiniz günlerde mesaj gönderilmez"* cümlesi
+bugünkü hâliyle tetikleyicileri de kapsıyormuş gibi okunuyor. İki seçenek — **açık karar:**
+(a) cümleyi daraltmak (*"günlük hatırlatma mesajı gönderilmez"*), ya da (b) vetoyu tüm
+proaktif kanallara genişletmek. (b) daha dürüst ama T1'in (dönem başından ≥7 gün + hiç erişim
+yok) vetolu güne denk gelmesi hâlinde tetikleyiciyi bir gün ötelemek gerekir.
+
+### Self-servis YOK — bilinçli
+
+Doz (1–7) ve dilim (Sabah/…) WhatsApp'tan değiştirilebiliyor; veto **değiştirilemiyor**. Gerekçe:
+yedi gün buton olarak sunulamaz ve *"pazartesi, çarşamba"* gibi çoklu serbest metni ayrıştırmak,
+tek kelimelik eşleşmenin güvenliğini kaybettirir. Kısıtlar da dönem içinde nadiren değişir.
+**Sınırlılık olarak beyan edilir;** vardiyası dönem ortasında değişen öğrenci bunu güncelleyemez
+(ama dilimini güncelleyebilir).
+
+### Ölçüm tasarımına etkisi
+
+Veto, gün hedefleme analizine **üçüncü bir kategori** ekliyor ve etki tahminindeki aşağı
+yanlılığı azaltıyor:
+
+| Mesajın düştüğü gün | Yorum |
+|---|---|
+| Öğrencinin kendi yüksek frekanslı günü (sıra 1–3) | en iyi hedefleme |
+| Popülasyondan doldurulmuş gün (sıra 4–7) | zayıf hedefleme |
+| **Vetolu gün — hiç mesaj gitmez** | hedefleme hatasının **yapısal olarak sıfırlandığı** küme |
+
+**DİKKAT — doz dağılımı bu analizi belirliyor:** kırpma listenin BAŞINDAN yapıldığı için doz 1–3
+iken mesajlar yalnızca bireysel günlere düşer (karşılaştırma yok), doz 7/boş iken öğrencinin
+mesajsız hiçbir günü kalmaz (öğrenci içi kontrol yok). Temiz karşılaştırma yalnızca **doz 4–6**
+aralığında mümkün. Bugün 53.420 öğrencinin dozu boş → üçüncü durumdayız (bkz. `TODO.md` Z6b).
+
+### Formda yapılanlar (2026-12-30, TAMAM)
+
+`Arastirma_Kayit_Formu_duzenlenmis_v12.docx`:
+
+| # | Değişiklik |
+|---|---|
+| 1 | **Yeni Soru 6** — çalışılamayan günler; "Kısıtım yok" ayrı seçenek, en fazla 6 gün, ne yaptığını söyleyen ok satırı |
+| 2 | Soru 5 → **(Tek seçim)** + ok satırı (*"Bu sayı, haftada kaç gün mesaj alacağınızı belirler"*) |
+| 3 | Saat sorusu → **7**, **(Tek seçim)** *(çoklu seçim ifadesi kaldırıldı — model tek değer tutuyor)*, etiketler tasarımla hizalandı: `Sabah (09:00–12:00)`, `Gece ve erken sabah (22:00–09:00)` |
+| 4 | Bölüm C/D numaraları 7→8, 8→9; girişte "8 kısa soru" → **9** |
+| 5 | Girişteki *"belirledikleri gün ve saatlere uygun"* → *"belirttikleri zaman tercihlerine uygun"* — veto tasarımında öğrenci günleri SEÇMİYOR, imkânsızları işaretliyor; eski ifade karşılanamayan bir iddiaydı |
+
+Randomizasyon cümlesi aynı gün **kullanıcı tarafından kaldırıldı** (form `KARARLAR.md`'nin
+2026-11 kararıyla çelişiyordu: müdahale atamasında randomizasyon uygulanmıyor).
+
+---
+
 ## 10. Tuzaklar ve çözümleri
 
 Aşağıdakiler iş paketlerinin içinde işaretlendi; çözümleri burada.
+
+**Durum (2026-12-31, koda karşı denetlendi):**
+
+| # | Tuzak | Durum | Kanıt |
+|---|---|---|---|
+| T1 | Dondurulmuş geçmiş tablosu | ✅ | `dilim_tahmini_gecmisi.hesap_surumu` **ve** `gun_tahmini_gecmisi.hesap_surumu` var; varlık kontrolü, DELETE ve önsel sorgusu üçü de sürüme bağlı |
+| T2 | `_yontem` anlam kayması | ✅ | ENUM dört kademeye genişledi, `columnDefinition` + migration birlikte; enum docblock'unda **tarihli** anlam kaydı |
+| T3 | Dilim sınırları iki dilde | ✅ | Tek sahip `python/dilim.py`; PHP yalnızca dört saati biliyor. İki bekçi: `testBaslangicSaatleriPythonIleAyni()` + `kolon_bekcisi()` |
+| **T4** | **Form etiketlerindeki görünmez karakterler** | ✅ **2026-12-31'de GERÇEKTEN YAŞANDI** — aşağıda |
+| T5 | Serbest metin ↔ çıkış niyeti | ✅ | Sıra: çıkış `:437` → bayat çıkış `:456` → doz `:477` → **dilim `:503`**. Ayrıca `!$butonBasisiMi` kapısı ve "çıkış niyeti → null" testi |
+| T6 | `etkinSaatHesapla()` imza değişimi | ✅ | İmza sadeleşti; iki çağıran güncellendi, `MessageDispatchSchedulerTest` runtime duman testi olarak yazıldı |
+| T7 | Webhook'ta yeni dalın öncelik çakışması | ✅ | Dilim dalı dozun hemen ardında (`:503`), günlük sayaçtan (`:517`) ÖNCE — doz ile simetrik |
+| T8 | Dilim kararsızlığı / flip-flop | ✅ | Haftalık yazım kapısı (`YAZIM_GUNU`), `--zorla` yalnızca yöntem geçişi için |
+
+### T4 GERÇEKLEŞTİ — ve nasıl kaçtığı öğreticidir
+
+2026-12-31'de form etiketleri tasarımla hizalanırken (`Sabah (06:00–12:00)` → `(09:00–12:00)`,
+`Gece (22:00 sonrası)` → `Gece ve erken sabah (22:00–09:00)`) `fromAnketEtiketi()`'nin `match`
+bloğu **güncellenmedi**. Sonuç: formun beş etiketinden **ikisi çözülemez** hâle geldi. İçe
+aktarımda `tryFrom()` null döner, uyarı sayacı artar ve **öğrencinin beyanı sessizce kaybolur** —
+2026-12-08'de bir kez yaşanmış hatanın birebir aynısı.
+
+**Bekçi testi vardı ama kaçırdı.** Test o sırada yalnızca ESKİ etiketleri sayıyordu, dolayısıyla
+form değişince de **yeşil kaldı**. Örnek bir etiketi çivilemek yetmiyormuş.
+
+**Düzeltme:** (a) güncel etiketler `match` bloğuna eklendi, eskiler geriye dönük içe aktarım için
+korundu; (b) test artık **formun beş etiketinin TAMAMINI** sayıyor + enum sayısıyla karşılaştırıyor
+(`assertCount`), yani yeni bir dilim eklenip etiket tablosu unutulursa da düşüyor.
+
+**Ders, T4'ün özgün çözümünden daha dar:** bekçi testi örnekleme yapmamalı, **kümenin tamamını**
+saymalı. Aynı ders T3'ün iki bekçisi için de geçerli — onlar dört değerin tamamını sayıyor, bu
+yüzden kaçmadılar.
 
 ### T1 · Dondurulmuş geçmiş tablosu (İP-A)
 
@@ -305,7 +520,7 @@ biri veri kaybı riskiydi."*
    dilime düşer" sorusunu hiç sormaz. Ortak sözleşme dört *aralık* değil dört *saat* olur.
 
 2. **Python içinde tek sahip: üretim modülü.** Sınırlar `mesaj_zamanlamasi_pipeline-v2.py`'ye
-   (ya da ortak bir üretim modülüne) taşınır; `python/betikler/_ortak.py` **oradan import
+   (ya da ortak bir üretim modülüne) taşınır; `python/kalibrasyon/_ortak.py` **oradan import
    eder**. Yön önemli: kalibrasyon, üretimin ne yaptığını ölçer — tersi değil.
 
 3. **İki ucuz bekçi testi**, her biri kendi dilinde, dört değere **harfiyen** çivilenmiş:
@@ -496,10 +711,12 @@ seçilirse altı şablonda sürüm yükseltmesi gerekir.
 
 ## 13. Bu işin dışındaki açık maddeler *(oturumda çıktı, kayıt için)*
 
-1. `python/betikler/` **commit edilmeli** — bu oturumda iki betik zaten kayboldu
-2. `_sim_q_esik.py:89` → `AKTIF_DONEM = None` (bugün çalıştırılırsa sessizce yanlış Q üretir)
-3. `_sim_n_esik.py` kendini "geçici deneme" ilan ediyor ama kategori B'deki bir değerin tek
-   üreticisi → kalıcı statüye alınmalı
+1. `python/kalibrasyon/` **commit edilmeli** — bu oturumda iki betik zaten kayboldu
+2. ~~`_sim_q_esik.py:89` → `AKTIF_DONEM = None`~~ → ✅ **KAPANDI (2026-12-31):** betik silindi; `Q_ORANI` zaten tasarımdan çıkmıştı (zincir harmanı kaldırdı)
+3. ~~`_sim_n_esik.py` kalıcı statüye alınmalı~~ → ✅ **KAPANDI (2026-12-31):** betik **silindi**,
+   çünkü ürettiği sabiti yalnızca emekli saat modeli kullanıyordu. Aynı ilke hâlâ yürürlükte ve
+   `kalibrasyon/gun_esik.py`'ye uygulandı: o da "geçici deneme" diyordu, bozuktu, onarıldı ve
+   kalıcı statüye alındı
 4. λ = 0,70'in **konvansiyon** olduğu `method.md` §4.1'de beyan edilmeli
 5. `saptanabilir_etki.py`: `HAVUZ` argüman olsun + `n1+n2 > HAVUZ` satırları "uygulanamaz"
    işaretlensin

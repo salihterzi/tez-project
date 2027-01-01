@@ -44,7 +44,7 @@ bir açıktır ve öyle yaz.
 | Nedensellik | Eşlenmiş fark-içinde-fark + paralel eğilim testi; test geçilmezse nedensel kip yok — `Degerlendirme_Tasarimi` 11.2 |
 | Gönüllü yanlılığı | Eşleştirme başlangıç düzeyini dengeler, eğilimi tümüyle gidermez — 11.2'de yazılı |
 | Kişiselleştirme | Ton bir ETKİ iddiası taşımıyor; iddia manipülasyon geçerliliğiyle sınırlı. TABLO D: 52/52 noktada fark |
-| Eşikler (4/8/12, %70) | Muhakemeye dayanan ve öyle etiketlenmiş; T2/T3 ölçülmüş (`python/t2_esik_kalibrasyonu.py`), T4 ön koşulu türetilmiş |
+| Eşikler (4/8/12, %70) | Muhakemeye dayanan ve öyle etiketlenmiş; T2/T3 ölçülmüş (`python/kalibrasyon/t2_esik.py`), T4 ön koşulu türetilmiş |
 | T4'ün zayıflığı | Referans veride ön koşul yalnızca 12. haftada sağlanıyordu — en zayıf kanal, 11.4'te sınırlılık |
 | Etik / çıkış | Çıkış butonu + süresiz sessizlik, otomatik geri dönüş yok |
 | Ölçek (AIM/IAM) | **AÇIK** — Türkçe uyarlama bulunamadı |

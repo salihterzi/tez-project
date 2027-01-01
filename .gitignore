@@ -24,7 +24,11 @@
 # Python cron ortam dosyası — konteyner açılışında üretilir, parola içerir
 /python/cron.env
 /python/var/
-/python/__pycache__/
+# Derlenmiş Python — HER DİZİN DERİNLİĞİNDE. Önceki kural `/python/__pycache__/` diye
+# yola çiviliydi ve `python/betikler/__pycache__/` altındakileri KAPSAMIYORDU; üç .pyc
+# dosyası bu yüzden stage'e girdi (2026-12-31).
+__pycache__/
+*.py[cod]
 *.docx.yedek
 
 # Prod ortam dosyaları — sunucuda durur, parola/token içerir (şablonlar commit'li)
@@ -37,3 +41,16 @@
 
 # İşletim sistemi artığı
 .DS_Store
+
+# Gerekçe/kalibrasyon CSV çıktıları (2027-01-02, kullanıcı kararı: "betik çalıştırınca tekrar
+# oluşturamaz mıyız?"). Üreticileri ve TAM ÇAĞRILARI commit'li olduğu için türetilmiş çıktıyı
+# depoda tutmanın değeri yok; üstelik commit edilen her türetilmiş dosya ileride kaynağıyla
+# sessizce çelişme riski taşıyor (bu oturumda üç kez yaşandı: sınav günü payı, T3 sayıları,
+# sürüm etiketi). CRLF uyarısı da bundan doğuyordu — `csv.writer` RFC 4180 gereği \r\n yazar.
+#
+# İZLENMEYE DEVAM EDENLER (bilerek kapsam dışı):
+#   *.md            → teze girecek düzyazı; diff'te değişmesini GÖRMEK istiyoruz
+#   OKUBENI.md      → elle yazılmış, üreticisi yok
+#   kurtarilan/*    → koşum parametreleri BİLİNMİYOR, yeniden üretilemez (aşağıdaki nota bakın)
+/python/gerekce/raporlar/*.csv
+/python/kalibrasyon/raporlar/*.csv

@@ -18,11 +18,32 @@ Ama kategorik tahminin de bir eşiği olmalı: öğrencinin kendi modal dilimi k
 sonra popülasyon dilimini yenmeye başlar? Bu betik onu ölçer. Sonuç, tasarımın İP-2
 adımının YAPILIP YAPILMAYACAĞINI belirler (aşağıya bakın).
 
+YÖNTEMİN ADI (tezde böyle anılacak)
+-----------------------------------
+**Ampirik alt-örnekleme ile kip sınıfı tutarlılığı** (empirical subsampling / resampling-based
+modal-class agreement). Parametrik model YOK, dağılım varsayımı YOK.
+
+    kip(S)        = argmax_d  Σ_{u∈S} 1[dilim(u) = d]        (beraberlikte en küçük d)
+    İsabet(n)     = ort_ö ( (1/R) Σ_{r=1..R} 1[ kip(S_ö,r^(n)) = kip(S_ö^tam) ] )
+    Taban(faz)    = ort_ö ( 1[ kip_popülasyon = kip(S_ö^tam) ] )
+    n*            = min { n : İsabet(n) > Taban }
+
+burada S_ö,r^(n) = öğrenci ö'nün birimlerinden YERİNE KOYMADAN çekilmiş n birimlik r. örneklem,
+R = TEKRAR = 200, "gerçek" kip veri-zengin öğrencinin (>= MIN_TRUE_N = 30 birim) TÜM verisinden.
+
+SEÇİM ÖLÇÜTÜ: mutlak bir isabet hedefi değil, **popülasyon taban çizgisini geçme noktası** —
+"bireyselleştirme, hiç yapmamaktan ne zaman iyi olur" sorusu. Dört dilimde taban yüksek olduğu
+için bu, hedef-oran ölçütünden (bkz. `gun_esik.py`, τ = 0,70) daha muhafazakârdır.
+
+NE DEĞİL: bu bir hipotez testi değildir; p-değeri üretmez. Eşik, bir karar kuralının kesişim
+noktasıdır, anlamlılık sınırı değil.
+
 YÖNTEM — gün modelinin metodolojisi, λ FORMÜLÜ ÖDÜNÇ ALINMAZ
 -----------------------------------------------------------
-`MIN_FAZ_GOZLEM_ESIGI` = 4 BLUP shrinkage'ın λ = n/(n+w) formülünden türetilmiştir ve
+`MIN_FAZ_GOZLEM_ESIGI` = 4 (EMEKLİ; 2026-12-30'da üretimden çıktı, türetmesi `method.md`
+§4.1'de tarihsel kayıt) BLUP shrinkage'ın λ = n/(n+w) formülünden türetilmiştir ve
 SÜREKLİ bir kestirim içindir. Kategorik bir hedefte varyans ayrıştırması aynı anlama
-gelmez — bu, projenin kendi dersidir: `_sim_gun_esik.py` gün modeli için formülü BİLEREK
+gelmez — bu, projenin kendi dersidir: `kalibrasyon/gun_esik.py` gün modeli için formülü BİLEREK
 ödünç almamış, ampirik alt-örnekleme kullanmıştır (`GUN_MIN_FAZ_GOZLEM_ESIGI` = 10). Burada
 aynı yöntem uygulanır:
 
@@ -64,8 +85,8 @@ kararıdır ve `PreferredStudyTime`'ın BUGÜNKÜ anket etiketlerinden FARKLIDIR
 
 KULLANIM
 --------
-    docker compose exec python python betikler/dilim_esigi.py --yil 2024 --donem 2
-    docker compose exec python python betikler/dilim_esigi.py --birim olay
+    docker compose exec python python kalibrasyon/dilim_esigi.py --yil 2024 --donem 2
+    docker compose exec python python kalibrasyon/dilim_esigi.py --birim olay
 
 Canlı sistemin parçası DEĞİLDİR; tek seferlik bir türetme aracıdır.
 """
@@ -317,7 +338,7 @@ def main():
           "docstring'i, 'OLASI SONUÇ'). Eşik bulunan fazda İP-2 uygulanabilir ve\n"
           "`secenek_b_bireysel`/`secenek_a_fallback` ayrımı bu n ile kurulur.")
 
-    hedef = (_ortak.VAR_DIZINI / f"dilim_esigi_{a.birim}.csv") if not a.csv_yolu \
+    hedef = (_ortak.rapor_dizini(__file__) / f"dilim_esigi_{a.birim}.csv") if not a.csv_yolu \
         else __import__("pathlib").Path(a.csv_yolu)
     hedef.parent.mkdir(parents=True, exist_ok=True)
     with hedef.open("w", encoding="utf-8", newline="") as f:

@@ -30,6 +30,33 @@ class OgrenciRepository extends ServiceEntityRepository
     }
 
     /**
+     * Öğrenci numarası → bölüm kodu eşlemesi (T4 kohortu bölüm bazında kurulduğu için,
+     * 2026-12-31 kullanıcı kararı). `findAllOgrenciNolar()` gibi entity hydrate etmeden,
+     * tek hafif sorgu — bu metot 53 bin satırla çağrılıyor.
+     *
+     * BÖLÜMÜ BOŞ OLAN ÖĞRENCİ `null` DÖNER, satır atlanmaz: tarihsel erişim havuzu anonim
+     * geldi ve `bolum_kodu` o satırlarda boş. Çağıran bunları ayrı bir kohort sayar
+     * ({@see \App\Service\DailyTriggerEvaluator::kohortMedyanlariniHesapla()}); burada
+     * süzülürse o öğrencilerin kümülatif değerleri hiçbir medyana girmez ve T4 sessizce
+     * kapanır.
+     *
+     * @return array<int, string|null>
+     */
+    public function findBolumKoduByOgrenciNo(): array
+    {
+        $satirlar = $this->getEntityManager()->getConnection()
+            ->executeQuery('SELECT ogrenci_no, bolum_kodu FROM ogrenci')
+            ->fetchAllAssociative();
+
+        $sonuc = [];
+        foreach ($satirlar as $satir) {
+            $sonuc[(int) $satir['ogrenci_no']] = $satir['bolum_kodu'];
+        }
+
+        return $sonuc;
+    }
+
+    /**
      * Telefon numarasından öğrenciyi bulur — webhook'tan gelen `from` numarasını
      * `Ogrenci.telefonNumarasi` ile eşleştirmek için (roadmap Faz D #3, daha önce yoktu).
      * Birden fazla eşleşme TEORİK olarak olmamalı (`telefonNumarasi` benzersiz değil ama

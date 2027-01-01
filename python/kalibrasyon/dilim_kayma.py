@@ -17,6 +17,27 @@ veritabanında **bir** tane var ((2024, 2) = Şubat-Haziran 2025). İkincisi
 ((2025, 2) = Şubat-Haziran 2026) kurumdan istendi, gelmedi. Bu yüzden **dönem içi** kayma
 ölçülür ve dönemler arası ilişkinin **VEKİLİ** olarak kullanılır.
 
+YÖNTEMİN ADI (tezde böyle anılacak)
+-----------------------------------
+**Yarı-bölme (split-half) vekil karşılaştırması + alt-örneklemeli kesişim noktası.** Dönem iki
+yarıya bölünür; ESKİ = ilk yarının kipi, GERÇEK = ikinci yarının tam kipi, YENİ(n) = ikinci
+yarıdan çekilmiş n birimin kipi.
+
+    Eski isabet   = ort_ö 1[ kip(yarı₁ö) = kip(yarı₂ö) ]
+    Yeni isabet(n)= ort_ö ( (1/R) Σ_r 1[ kip(S_ö,r^(n) ⊂ yarı₂) = kip(yarı₂ö) ] )
+    n*            = min { n : Yeni isabet(n) > Eski isabet }
+
+R = TEKRAR = 200. Ayrıca kayma büyüklüğü `dilim_mesafesi()` ile (dairesel dilim uzaklığı)
+raporlanır.
+
+SEÇİM ÖLÇÜTÜ: iki kestiricinin isabet eğrilerinin **kesişimi** — "yeni veri eskisini ne zaman
+yener". Taban çizgisi popülasyon değil ESKİ KESTİRİCİdir; soru "bireyselleştirelim mi" değil,
+"hangi dönemin verisine güvenelim".
+
+NE DEĞİL: dönemler ARASI kaymanın doğrudan ölçümü değildir — ikinci gerçek dönem verisi
+olmadığı için dönem İÇİ kayma VEKİL olarak kullanılıyor. Yanlılığın yönü belirsizdir (aşağıda),
+bu yüzden sonuç ne alt ne üst sınırdır, **aynı mertebeden bir tahmindir**.
+
 YANLILIĞIN YÖNÜ BELİRSİZDİR -- iki etki ters yönde çalışır:
   (a) İki yarının ortası arasında ~2 ay var, gerçek senaryoda ~12 ay olacak. Daha uzun
       aralıkta kayma daha fazla olur, eski veri daha değersizdir, eşik KÜÇÜLÜR.
@@ -67,7 +88,7 @@ BAŞTAN BEYAN EDİLEN ÜÇ SINIRLILIK
 
 KULLANIM
 --------
-    docker compose exec python python betikler/dilim_kayma.py --yil 2024 --donem 2
+    docker compose exec python python kalibrasyon/dilim_kayma.py --yil 2024 --donem 2
 
 Canlı sistemin parçası DEĞİLDİR; tek seferlik türetme aracıdır.
 """
@@ -450,7 +471,7 @@ def main():
         print("\nDİKKAT: öğrenci kümesi TABLO 4'ten DAR (hedef faz dışında >= n birim şartı).")
         print("Bu yüzden [A1] burada yeniden hesaplanmıştır; TABLO 4'ün A1'i ile kıyaslanamaz.")
 
-    hedef = (_ortak.VAR_DIZINI / "dilim_kayma.csv") if not a.csv_yolu \
+    hedef = (_ortak.rapor_dizini(__file__) / "dilim_kayma.csv") if not a.csv_yolu \
         else __import__("pathlib").Path(a.csv_yolu)
     hedef.parent.mkdir(parents=True, exist_ok=True)
     with hedef.open("w", encoding="utf-8", newline="") as f:

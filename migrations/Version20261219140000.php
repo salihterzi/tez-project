@@ -65,7 +65,7 @@ final class Version20261219140000 extends AbstractMigration
         // ERİŞİM SAYIMI ETKİLENMEZ: T1-T4 bu tablodan yalnızca `ogrenci_no` ve
         // `islem_zamani` okuyor (bkz. python/ogrenci_erisim_ozeti.py — erişim =
         // materyal_erisim_log ∪ sinav_sonucu). Puan tabanlı eşik kalibrasyonu
-        // (python/t2_esik_kalibrasyonu.py) mevcut (2024,2) verisiyle yapılmaya devam eder.
+        // (python/kalibrasyon/t2_esik.py) mevcut (2024,2) verisiyle yapılmaya devam eder.
         //
         // `uniteler` DIŞARIDA: kaynaktaki `unite_no` deneme sınavı tarafında JSON olabiliyor
         // (kullanıcı notu), yani o kolon doldurulabilir — NOT NULL kalıyor.

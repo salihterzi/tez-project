@@ -14,6 +14,7 @@ use App\Enum\ScheduledMessageKind;
 use App\Enum\SocialComparisonOptin;
 use App\Enum\StudentState;
 use App\Enum\WeeklyHoursAvailable;
+use App\Enum\ZamanGuncellemeDurumu;
 use App\Enum\ZamanResponse;
 use App\Enum\ZorlukResponse;
 use App\Repository\StudentProfileRepository;
@@ -408,6 +409,100 @@ class StudentProfile
      */
     #[ORM\Column(name: 'observed_days', type: 'json', nullable: true)]
     private ?array $observedDays = null;
+
+    /**
+     * Öğrencinin anket Soru 6'da işaretlediği, **ders çalışmasının mümkün olmadığı** günler
+     * (2026-12-31, İP-D2). Türkçe gün adları: `["Cumartesi", "Pazar"]`.
+     *
+     * NİÇİN "ÇALIŞABİLECEĞİ" DEĞİL "ÇALIŞAMADIĞI": "hangi gün çalışabilirsin" bir NİYET
+     * sorusudur ve iyimser cevap alır; "hangi gün çalışamıyorum" bir KISIT sorusudur (iş,
+     * vardiya, canlı ders) ve öğrenci engellendiği günü, müsait olduğu günden çok daha yüksek
+     * güvenle bilir. Ayrıca olumlu seçim gözlem katmanını tamamen öldürürdü (beyan günleri
+     * belirler, gözlem süse döner); veto İŞ BÖLÜMÜ kuruyor — öğrenci neyin imkânsız olduğunu
+     * söyler, sistem kalanlar arasından seçer ({@see self::$observedDays}).
+     *
+     * `NULL` İLE `[]` AYNI ŞEY DEĞİL, analizde birleştirilmemeli:
+     * `null` = Soru 6 yanıtlanmadı (eksik veri) · `[]` = "Kısıtım yok" işaretlendi
+     * (BEYAN EDİLMİŞ kategori). `weekly_hours_kaynagi = NULL` ile aynı tuzak.
+     *
+     * KAPSAM — hangi kanalları süzer (2026-12-31, kullanıcı kararı):
+     * | Kanal | Veto | Gerekçe |
+     * |---|---|---|
+     * | `GunlukKontrol` | ✅ | "bugün çalışma günlerinden biri" — doğrudan o günü hedefliyor |
+     * | `M1` / `Variant` (T1–T4) | ✅ | yönlendirme mesajı, çalışma gününü hedefliyor |
+     * | `Reminder` (72 saat) | ❌ | zaten gönderilmiş bir mesajın takibi; 72 saatlik çapası var |
+     * | `SinavGunu` | ❌ | sınav o gün — öğrenci çalışmaya değil SINAVA uğurlanıyor |
+     *
+     * Formdaki söz buna göre daraltıldı: *"İşaretlediğiniz günlerde ders çalışma hatırlatması
+     * gönderilmez."* Daha geniş bir vaat (son iki satır yüzünden) tutulamazdı.
+     *
+     * EN FAZLA 6 GÜN — ve bu bir rastlantı değil: form bunu doğrulamayla sınırlıyor, böylece
+     * HER HAFTADA EN AZ BİR uygun gün kalması garanti olur. T4'ün kontrol penceresi tam bir
+     * hafta olduğu için (hafta 4/8/12) tetikleyici her zaman o hafta içinde düşebilir.
+     * Yine de 7 gelirse {@see \App\Service\MessageDispatchScheduler} vetoyu YOK SAYAR
+     * (doz zorunlu, veto isteğe bağlı — çelişkide zorunlu olan kazanır) ve uyarı loglanır.
+     *
+     * SELF-SERVİSİ YOK, bilinçli: doz (1–7) ve dilim (Sabah/…) WhatsApp'tan değiştirilebiliyor
+     * ama veto değiştirilemiyor — yedi gün buton olarak sunulamaz ve "pazartesi, çarşamba"
+     * gibi çoklu serbest metni ayrıştırmak, tek kelimelik eşleşmenin güvenliğini kaybettirir.
+     * Sınırlılık olarak beyan edilir.
+     *
+     * @var ?list<string>
+     */
+    #[ORM\Column(name: 'calisilamayan_gunler', type: 'json', nullable: true)]
+    private ?array $calisilamayanGunler = null;
+
+    /**
+     * Sapma sorusunun durumu (2026-12-31, İP-E) — durum makinesi ve tüm gerekçeler
+     * {@see ZamanGuncellemeDurumu}'nde.
+     *
+     * Gözlem beyanı sessizce EZMİYOR; yerine sistem **bir kez** soruyor. "Bir kez"in gerçekten
+     * bir kez olmasını sağlayan tek şey bu alandır — Python her gece sıfırdan hesapladığı için
+     * durum tutulmazsa aynı soru her hafta yeniden sorulurdu.
+     *
+     * `NULL` YOK, `NOT NULL DEFAULT 'yok'`: bu oturumdaki diğer kolonlardan bilinçli olarak
+     * farklı. `calisilamayan_gunler`/`weekly_hours_available`'da `NULL` = "öğrenciden yanıt
+     * alınmadı" ve ayrı bir kategori; burada "öneri yok" zaten `yok` ile ifade ediliyor.
+     * Ayrım: oradakiler ÖĞRENCİDEN gelen veri, burası SİSTEMİN kendi durumu.
+     */
+    #[ORM\Column(
+        name: 'zaman_guncelleme_durumu',
+        enumType: ZamanGuncellemeDurumu::class,
+        options: ['default' => 'yok'],
+        columnDefinition: "ENUM('yok','onerilecek','soruldu','reddedildi') NOT NULL DEFAULT 'yok'",
+    )]
+    private ZamanGuncellemeDurumu $zamanGuncellemeDurumu = ZamanGuncellemeDurumu::Yok;
+
+    /**
+     * Öğrencinin "kalsın" diyerek REDDETTİĞİ dilim adı (2026-12-31).
+     *
+     * Olmadan *"dilim değişti mi"* sorusu yanıtlanamaz, dolayısıyla ret hiç yeniden
+     * kurulamazdı. Ret, kanalı değil O İDDİAYI reddeder: öğrenci *"erişimin Akşam'ı işaret
+     * ediyor"* iddiasını reddetmiştir; gözlem sonradan Gece'ye kayarsa bu YENİ bir iddiadır
+     * ve reddedilmemiştir ({@see ZamanGuncellemeDurumu::Reddedildi}).
+     *
+     * Dilim ADI saklanır, saat değil — gönderim saati dilimden türetilen bir sonuçtur ve
+     * tasarım kararıyla değişebilir (`ProfilDegisiklikGecmisi::dilimKaydet()`'teki aynı
+     * gerekçe).
+     */
+    #[ORM\Column(name: 'zaman_onerisi_dilim', type: 'string', length: 16, nullable: true)]
+    private ?string $zamanOnerisiDilim = null;
+
+    /**
+     * Bu dönemde öğrenciye kaç kez sapma sorusu soruldu (2026-12-31) — **etik tavan: 2**.
+     *
+     * Kalibre edilmiş bir eşik DEĞİL, beyan edilmiş bir tavan (kategori H): eşik isabet için
+     * ayarlanır, tavan en kötü durumu sınırlar. Tezde *"hiçbir öğrenciye dönemde ikiden fazla
+     * sorulmamıştır"* diye raporlanır; tavansız bir yeniden-kurulma zincirinin en kötü durumu
+     * hakkında hiçbir şey söylenemezdi.
+     *
+     * SONUÇTAN BAĞIMSIZ, her soruda artar — kabul, ret ve sessizlik aynı şekilde sayılır.
+     * Bedeli: iki kez kabul edip üçüncü kez sapan öğrenciye sorulmaz. Bu **zararsızdır**,
+     * çünkü yetenek artık her Günlük Kontrol mesajında ilan ediliyor (İP-H) ve o öğrenci
+     * dilimini kendi yazabilir — tavanı güvenli kılan şey odur.
+     */
+    #[ORM\Column(name: 'zaman_onerisi_sayisi', type: 'smallint', options: ['default' => 0])]
+    private int $zamanOnerisiSayisi = 0;
 
     #[ORM\Column(name: 'silence_until', type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $silenceUntil = null;
@@ -900,6 +995,83 @@ class StudentProfile
     public function setObservedDays(?array $observedDays): static
     {
         $this->observedDays = $observedDays;
+        $this->touch();
+
+        return $this;
+    }
+
+    /** @return ?list<string> */
+    public function getCalisilamayanGunler(): ?array
+    {
+        return $this->calisilamayanGunler;
+    }
+
+    /** @param ?list<string> $calisilamayanGunler */
+    public function setCalisilamayanGunler(?array $calisilamayanGunler): static
+    {
+        $this->calisilamayanGunler = $calisilamayanGunler;
+        $this->touch();
+
+        return $this;
+    }
+
+    public function getZamanGuncellemeDurumu(): ZamanGuncellemeDurumu
+    {
+        return $this->zamanGuncellemeDurumu;
+    }
+
+    public function getZamanOnerisiDilim(): ?string
+    {
+        return $this->zamanOnerisiDilim;
+    }
+
+    public function getZamanOnerisiSayisi(): int
+    {
+        return $this->zamanOnerisiSayisi;
+    }
+
+    /**
+     * Sapma sorusu GÖNDERİLDİ — durumu `soruldu`'ya çeker ve tavan sayacını artırır.
+     *
+     * İkisi TEK METOTTA, çünkü ayrılırlarsa biri çağrılıp diğeri unutulabilir ve tavan
+     * sessizce delinir. "Önce gönder sonra kaydet" kuralı gereği yalnızca gönderim BAŞARILI
+     * olduktan sonra çağrılmalı ({@see \App\Command\DispatchScheduledMessagesCommand}).
+     */
+    public function sapmaSorusuSoruldu(string $onerilenDilim): static
+    {
+        $this->zamanGuncellemeDurumu = ZamanGuncellemeDurumu::Soruldu;
+        $this->zamanOnerisiDilim = $onerilenDilim;
+        ++$this->zamanOnerisiSayisi;
+        $this->touch();
+
+        return $this;
+    }
+
+    /**
+     * Öğrenci "kalsın" dedi — beyan korunur, durum `reddedildi` olur.
+     *
+     * Önerilen dilim `sapmaSorusuSoruldu()`'da zaten saklandı ve BURADA KORUNUR: ret o
+     * dilime ilişkindir ve "dilim değişti mi" testi ona bakar.
+     */
+    public function sapmaOnerisiReddedildi(): static
+    {
+        $this->zamanGuncellemeDurumu = ZamanGuncellemeDurumu::Reddedildi;
+        $this->touch();
+
+        return $this;
+    }
+
+    /**
+     * Öneri kapanır — öğrenci kabul etti (dilim yazdı) ya da Python sapmanın ortadan
+     * kalktığını gördü. Önerilen dilim de temizlenir: artık bekleyen bir iddia yok.
+     *
+     * TAVAN SAYACI SIFIRLANMAZ — dönem boyunca birikir, yoksa kabul eden öğrenci sınırsız kez
+     * sorulabilirdi.
+     */
+    public function sapmaOnerisiniKapat(): static
+    {
+        $this->zamanGuncellemeDurumu = ZamanGuncellemeDurumu::Yok;
+        $this->zamanOnerisiDilim = null;
         $this->touch();
 
         return $this;

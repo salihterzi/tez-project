@@ -55,6 +55,33 @@ enum PreferredStudyTime: string
     }
 
     /**
+     * Dilimin BAŞLANGIÇ SAATİNDEN dilimi çözer — {@see self::baslangicSaati()}'nin tersi
+     * (2026-12-31, İP-E).
+     *
+     * NİÇİN GEREKLİ: `student_profile.observed_time_window_*` kolonlarında dilim ADI değil
+     * başlangıç SAATİ duruyor (ortak sözleşme dört *aralık* değil dört *saat* — tuzak T3).
+     * Sapma bildirimi öğrenciye dilimin ADINI söylemek zorunda ("çoğunlukla akşam saatlerinde
+     * giriyorsun"), yani saatten ada geri dönmek gerekiyor.
+     *
+     * Dört saatten biri değilse `null` döner — sessizce bir dilime YUVARLANMAZ. Böyle bir
+     * değer varsa o, emekli `mesaj_zamanlamasi_hibrit.py`'nin çalıştırıldığının işaretidir
+     * (dakika hassasiyetli saatler yazar) ve Python tarafındaki bekçi sorgusu da bunu
+     * yakalar; sessiz yuvarlama o arızayı gizlerdi.
+     */
+    public static function fromBaslangicSaati(\DateTimeImmutable $saat): ?self
+    {
+        $hhmm = $saat->format('H:i');
+
+        foreach (self::cases() as $dilim) {
+            if ($dilim->baslangicSaati()?->format('H:i') === $hhmm) {
+                return $dilim;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Anket (YBS formu Soru 6) etiketinden dilimi çözer (2026-12-08) — `v12` formu seçenekleri
      * ARALIKLI etiketlerle sunuyor (`Sabah (06:00–12:00)` gibi) ve enum değerleriyle birebir
      * eşleşmiyorlar. Bu metot olmadan `tryFrom()` her satırda `null` dönüyor, tercih sessizce
@@ -65,9 +92,17 @@ enum PreferredStudyTime: string
      * (U+2013). Düz boşluk/tire ile karşılaştırma yapan bir eşleme sessizce başarısız olurdu —
      * bu yüzden {@see self::anketNormalize()} ikisini de düzleştiriyor.
      *
-     * Kabul edilen biçimler: v12 etiketleri, çıplak enum değerleri (eski form ve M1 buton
-     * metinleri), ve "Öğleden sonra" (v12'nin `Öğle` karşılığı). Büyük/küçük harf,
-     * çoklu boşluk ve tire çeşitleri önemsizdir.
+     * Kabul edilen biçimler: GÜNCEL form etiketleri, ESKİ form etiketleri (geriye dönük içe
+     * aktarım), çıplak enum değerleri (M1 buton metinleri) ve "Öğleden sonra". Büyük/küçük
+     * harf, çoklu boşluk ve tire çeşitleri önemsizdir.
+     *
+     * 2026-12-31 — YAŞANMIŞ HATA: form etiketleri tasarımla hizalanırken (`Sabah (06:00-12:00)`
+     * → `(09:00-12:00)`, `Gece (22:00 sonrası)` → `Gece ve erken sabah (22:00-09:00)`) bu
+     * match bloğu GÜNCELLENMEDİ ve beş etiketin ikisi çözülemez hâle geldi. İçe aktarımda
+     * `tryFrom()` null döner, uyarı sayacı artar ve öğrencinin beyanı SESSİZCE kaybolurdu —
+     * 2026-12-08'de bir kez yaşanmış hatanın birebir aynısı. Ders: form metni değişince bu
+     * blok ve {@see \App\Tests\Enum\PreferredStudyTimeTest} BİRLİKTE güncellenmeli; test
+     * artık formdaki BEŞ etiketin TAMAMINI sayıyor, örnek bir tanesini değil.
      *
      * `Öğleden sonra (12:00–17:00)` → {@see self::Ogle} eşlemesi bilinçli: enum değeri `Öğle`
      * olarak KALIYOR, çünkü değeri değiştirmek `columnDefinition` + migration + mevcut 11
@@ -77,10 +112,22 @@ enum PreferredStudyTime: string
     public static function fromAnketEtiketi(string $etiket): ?self
     {
         return match (self::anketNormalize($etiket)) {
+            // GÜNCEL FORM ETİKETLERİ (2026-12-31) — tasarımın dilim sınırlarıyla hizalı.
+            'sabah (09:00-12:00)',
+            // ESKİ ETİKETLER: geriye dönük içe aktarım için KORUNUYOR. Daha önce toplanmış
+            // yanıtlar 06:00-12:00 diyordu; o satırlar hâlâ çözülebilmeli.
             'sabah', 'sabah (06:00-12:00)' => self::Sabah,
+
             'öğle', 'öğleden sonra', 'öğleden sonra (12:00-17:00)' => self::Ogle,
+
             'akşam', 'akşam (17:00-22:00)' => self::Aksam,
+
+            // "Gece ve erken sabah" (2026-12-31): etiket, Gece diliminin 22:00-09:00 olduğunu
+            // ve 06:00-09:00 arasını da kapsadığını formda GÖRÜNÜR kılmak için genişletildi —
+            // yoksa 07:00'de çalışan öğrenci hangi kutuyu işaretleyeceğini bilemezdi.
+            'gece ve erken sabah (22:00-09:00)',
             'gece', 'gece (22:00 sonrası)' => self::Gece,
+
             'değişken', 'belirli bir saat yok' => self::Degisken,
             default => null,
         };

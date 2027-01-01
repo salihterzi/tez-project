@@ -303,9 +303,10 @@ gerekli olduğu an) ve **alıcılık** (receptivity — müdahalenin alınabilec
 sistemde doğrudan iki ayrı katmana karşılık gelir:
 
 - **Kırılganlık = T1–T4.** Hangi öğrencinin bugün desteğe ihtiyacı olduğunu belirler. Veriye
-  dayanır, kalibrasyonu ölçülmüştür (T3 için: eski tek-yarılanma kuralı günlerin %55,4'ünde ve
-  öğrencilerin %95,1'inde tetikleniyordu, kaldıraç 1,37×; iki-ardışık kuralı %12,1 ve %41,7'ye
-  düşerken kaldıracı 1,71×'e çıkardı).
+  dayanır, kalibrasyonu ölçülmüştür (T3 için: eski tek-yarılanma kuralı günlerin %51,9'unda ve
+  öğrencilerin %65,1'inde tetikleniyordu, kaldıraç 1,44×; iki-ardışık kuralı %13,0 ve %41,0'e
+  düşerken kaldıracı 1,60×'e çıkardı — `kalibrasyon/t3_dusus_orani.py`, 2027-01-01'de
+  düzeltildi, bkz. `method.md` §2.1).
 - **Alıcılık = zamanlama katmanı.** `observed_days` + tercih/gözlem saati, mesajın öğrencinin
   gerçekten baktığı ana denk gelmesini amaçlar (`MessageTimePriorityResolver`).
 

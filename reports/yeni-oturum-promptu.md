@@ -54,24 +54,62 @@ Birden fazla değişkeni aynı anda sunma, toplu tablo yapma.
 
 Tezdeki iddiaya etkisi en yüksek olandan başlıyoruz:
 
- 1. `T3_DUSUS_ORANI` = 0,5 — T3'ün yapısı ölçüldü, oranın kendisi ölçülmedi
- 2. `T4_KOHORT_ORANI` = 0,70 — türetme yok
- 3. `YANITSIZLIK_ESIGI_SAAT` = 72 — özgün aritmetik gerekçe (144 ≤ 168) geçersiz kaldı
- 4. `SESSIZLIK_ESIGI_GUN` = 7 — kodda "kalibre edilmemiş" diye etiketli
- 5. `HAFTALIK_UST_SINIR` = 1 — müdahale dozunun tamamı buna bağlı
- 6. `GENC_UST_SINIR` = 24 — kodda devralındığı itiraf edilmiş (65'in aksine)
- 7. `FARK_ESIGI_SAAT` = 4,0 — veri var, ölçülebilir
- 8. `DENEME_PENCERESI_GUN` = 14
- 9. `KISISEL_GUN_SAYISI` = 4 — 7 günlük pencerede türetildi, 14 günlük fazda kullanılıyor
-10. `VARSAYILAN_SAAT` = 10:00
-11. `GUNLUK_UST_SINIR` = 10 — güvenlik valfi mi, doz kararı mı
-12. `PASIF_ESIGI_GUN` = 14 — `current_state` analizde kullanılacak mı
-13. `MIN_GOZLEM_ESIGI` = 4 — `MIN_FAZ_GOZLEM_ESIGI` ile aynı değer, farklı güç
-14. `Q_ORANI` = 1/3 — ikinci gerçek dönem yok (bkz. method.md §3.5)
-15. `r` = 0,65 — iki ön-dönem gerekiyor, bir tane var
-16. `T1_MIN_DAYS_SINCE_TERM_START` = 7
-17. `YAPISKAN_SON_VARYANT` (yalnızca T1)
-18. `YENIDEN_ETKINLESTIRME_KELIMESI` = "merhaba"
+> **DURUM (2026-12-31).** Gündemin 1-8, 10 ve 14. maddeleri karara bağlandı; kararlar
+> `reports/degisken_kararlari.md`'de madde numaralarıyla duruyor. `CLAUDE.md` kuralı gereği
+> `method.md` §7'deki karşılıkları da aynı anda kapatıldı. Kalan **sekiz** madde aşağıda
+> işaretli.
+
+ 1. ✅ `T3_DUSUS_ORANI` = **0,50** → `degisken_kararlari` md. 1 · kategori **I → D** (tanımsal:
+    "yarılanma"nın aritmetik karşılığı; oran taraması tezde raporlanmayacak) · `method.md` §7.1
+ 2. ✅ `T4_KOHORT_ORANI` = **0,50** *(0,70'ten düşürüldü)* → md. 2 · **I → C** (taranmış eğri
+    üzerinde beyan edilmiş işletim noktası) · §7.2. **Kalan borç:** üretici betik kayıp + tarama
+    havuz medyanıyla koşuldu, kohort artık bölüm
+ 3. ✅ `YANITSIZLIK_ESIGI_SAAT` = 72 → md. 3 · **D → H** (gerekçe kadans tutarlılığı olarak
+    yeniden yazıldı; ISO hafta sınırı beyan edildi) · §7.3
+ 4. ✅ `SESSIZLIK_ESIGI_GUN` = 7 → md. 4
+ 5. ✅ `HAFTALIK_UST_SINIR` = 1 → md. 5
+ 6. ✅ `GENC_UST_SINIR` = **25** *(24'ten)* → md. 6 · **I → F** (Arnett, 2000, s. 469) · §7.8.
+    Ayrıca md. 6b: `ILERI_YAS_ALT_SINIR` = 65 kademesi bu popülasyonda **boş** (en büyük yaş 57)
+ 7. ✅ `FARK_ESIGI_SAAT` → md. 7 · **SABİT KODDAN SİLİNDİ** (2026-12-30) · §7.6
+ 8. ✅ `DENEME_PENCERESI_GUN` → md. 8 · **SABİT KODDAN SİLİNDİ** (2026-12-30) · §7.6
+ 9. ✅ `KISISEL_GUN_SAYISI` → **tek değer 4** (faz ayrımı kaldırılıyor) → `degisken_kararlari`
+    md. 9 · kategori **I → A** · üretici `gerekce/kisisel_gun_sayisi.py` (yeni). Önceki izin
+    DÖNGÜSEL olduğu ortaya çıktı: `gun_esik.py` değeri girdi olarak okuyor, üretmiyor.
+    n = 10'da N\* = 4, üç fazda da. **Sabit henüz değiştirilmedi** (TODO Z24). Ek bulgu:
+    (N, n) bağımsız seçilemez; faz ayrımı bir basamak yukarıda (N = 5) gerekçeli
+10. ✅ `VARSAYILAN_SAAT` = **12:00** *(10:00'dan)* → md. 10 · varsayılan dilimin başlangıcı ·
+    §7.7. Kategori **I** kaldı; kalan soru pilotta kaç öğrencinin beşinci kademeye düştüğü
+11. ✅ `GUNLUK_UST_SINIR` = 10 → md. 11 · kategori **I → H** ("muhakeme yeter") · §7.5.
+    **Güvenlik valfi DEĞİLMİŞ:** ölçümde en uzun oturum-gün tam 10 çıktı (temiz akış 7 +
+    üç hatalı adım). Birim de düzeltildi: oturum-gün (iki sıfırlama birden)
+12. ✅ `PASIF_ESIGI_GUN` = 14 → md. 12 · kategori **I → H** ("muhakeme yeter") · §7.4.
+    Maddenin sorusu cevaplandı: `current_state` analizde KULLANILMIYOR ve eşiğin **hiçbir
+    davranışa etkisi yok** (T2 eşiği 7 olduğu için 14'e ulaşan zaten `Yavaslayan` olurdu;
+    tek okuyucu kapı `!= AKTİF` diye bakıyor). **Koşullu yeniden açma:** sonuç değişkeni
+    olarak kullanılırsa ölçüm tanımına dönüşür
+13. ✅ `MIN_GOZLEM_ESIGI` = 4 → md. 13 · kategori **I → H** ("muhakeme yeter") · §7.12.
+    **Çıktıya duyarsız (ölçüldü):** eşik 1→10'da havuz 47.038→33.192 ama popülasyon top-7
+    sıralaması üç fazda da AYNI. İkiz sabit `MIN_FAZ_GOZLEM_ESIGI` üretimden çıkmıştı;
+    envanterden/sayımdan/yorumlardan "emekli" diye işaretlendi (kavram karmaşası giderildi)
+14. ✅ `Q_ORANI` = 1/3 — **tasarımdan çıktı** (§7.15, 2026-12-31): harman yerine zincir geldi,
+    ağırlık gerekmiyor. Emekli saat modelinde hâlâ tanımlı ve orada **H** kalıyor
+15. ✅ `r` = 0,65 → md. 15 · kategori **H** · §7.11. Karar: *muhakeme yeter* + tezde
+    **nokta değil BANT** (60 gönüllü/1:3 → MDE 0,42 / 0,35 / 0,26). **Müdahaleye etkisi YOK**
+    (hiçbir üretim kodu okumuyor); tasarım sıralaması r'den bağımsız; r güce etki eder,
+    yanlılığa etmez. Betik `python/gerekce/` altına taşındı, çıktısı mount DIŞINA yazıyordu
+16. ✅ `T1_MIN_DAYS_SINCE_TERM_START` = 7 → md. 16 · kategori **D** (değişmedi) · §5.4.
+    **Değer ve kod dokunulmadı**, yalnızca §5.4'teki yanlış iddia düzeltildi: 7. günde
+    öğrencilerin %99,3'ü hiç erişmemiş, yani eşik ayırt ETMİYOR. Doğru çerçeve: ayırt etmeyi
+    üç basamaklı varyant merdiveni yapıyor (4. haftada engel sorusu, md. 17)
+17. ✅ `YAPISKAN_SON_VARYANT` → md. 17 · kategori **E** (H değil!) · §7.13'ten **§5.6**'ya
+    taşındı. **Bir eşik değil küme üyeliği** — kalibre edilecek ölçek yok. T1'in 3. iletisi
+    geçmişe atıf yaptığı için ("birkaç kez yazdık") başa dönmek metnin kendi iddiasıyla
+    çelişir → taksonomik zorunluluk. "Alternatifi denenmedi" çerçevesi geçersiz: denenebilir
+    değil. §8'de E sayımı 4 → 5
+18. ✅ `YENIDEN_ETKINLESTIRME_KELIMESI` = "merhaba" → md. 18 · kategori **H** · §7.13.
+    Sözcük öğrenciye AÇIKÇA söyleniyor ("Fikriniz değişirse Merhaba yazmanız yeterli"), yani
+    düşük sürtünme bilinçli bir **geri alınabilirlik** tercihi; bedeli kazara etkinleştirme ve
+    bir kez gerçekleşti (2026-12-10, öğrenci 2572). **Pilot ölçüm kalemi eklendi**
 
 ## Kurallar
 

@@ -27,6 +27,28 @@ YÖNTEM:
        recall    = n_kalıcı_tetiklenen / n_tüm_kalıcı_bu_fazda (o fazda başlayan TÜM gerçek
                    terklerin kaçını bu eşik yakalıyor?)
 
+YÖNTEMİN ADI (tezde böyle anılacak)
+-----------------------------------
+**Tanı doğruluğu eşik taraması (diagnostic-accuracy threshold sweep), F1 ölçütüyle.** Her aday
+eşik bir ikili sınıflandırıcı gibi değerlendirilir; sınıflar "kalıcı terk" ↔ "geçici boşluk".
+
+    precision(e) = TP(e) / (TP(e) + FP(e))        TP = eşiği aşan VE kalıcı boşluk
+    recall(e)    = TP(e) / (TP(e) + FN(e))        FN = kalıcı ama eşiği aşmayan
+    F1(e)        = 2·precision·recall / (precision + recall)
+    e*           = argmax_e F1(e)                 (faz başına ayrı)
+
+Birim = iki ardışık erişim günü arasındaki **boşluk**, öğrenci-günü çözünürlüğünde (T2 üretimde
+de öğrenci bazlıdır). Boşluk, BAŞLADIĞI günün fazına atanır ve bu atama eşik adayından
+bağımsızdır (karşılaştırılabilirlik).
+
+SEÇİM ÖLÇÜTÜ: F1 tepesi — yanlış alarm (precision) ile kaçırılan terk (recall) arasındaki
+dengeyi tek sayıya indirir. ROC/AUC kullanılmadı: karar tek bir işletim noktasında veriliyor,
+eğrinin tamamı değil.
+
+SAĞ-SANSÜR: dönem sonuna yakın boşluklar "kalıcı" görünür çünkü gözlem penceresi biter —
+düzeltme aşağıda. Bu, sağkalım analizindeki sansürün aynısıdır ama tam bir sağkalım modeli
+(Kaplan-Meier / Cox) KURULMADI: T2 bir zaman-olay kestirimi değil, bir eşik kuralıdır.
+
 SAĞ-SANSÜR DÜZELTMESİ (önemli, ilk sürümde YOKTU — ara_sinav_oncesi/final_oncesi'de recall'u
 anlamsız kılıyordu): "kalıcı" etiketi artık "dönem sonuna kadar" değil, SABİT bir takip ufku
 (TAKIP_PENCERESI_GUN) kullanıyor. Bir boşluk ancak başlangıcından itibaren tam TAKIP_PENCERESI_GUN
@@ -44,7 +66,7 @@ bu betik sürümü o sorunu KÖKTEN çözer.
 sinyalinin akademik sonuçla ilişkisi olup olmadığına kaba bir bakış.
 
 KULLANIM (python container'ı içinde):
-    docker compose exec python python t2_esik_kalibrasyonu.py --yil 2024 --donem 2
+    docker compose exec python python kalibrasyon/t2_esik.py --yil 2024 --donem 2
 
 AKTİF DÖNEM GELDİĞİNDE (2026-10-22, kullanıcı kararı): bu betik canlı sistemin bir parçası
 DEĞİL — geçmiş dönemler üzerinden TEK SEFERLİK yeniden çalıştırılıp, bulgulara göre
@@ -54,9 +76,23 @@ DailyTriggerEvaluator.php'deki T2_THRESHOLD_DAYS_NORMAL/SINAV_ONCESI elle günce
 import argparse
 import importlib.util
 
+# KLASÖR DEĞİŞTİ (2026-12-31): bu betik `python/` kökünden `python/kalibrasyon/` altına
+# taşındı. `from db import ...` ve pipeline yüklemesi `python/` kökünü gerektirdiği için
+# yol burada açıkça kuruluyor — `_ortak.py`'nin yaptığının aynısı, ama bu betik onu
+# kullanmıyor (kendi bağımlılıkları farklı).
+import pathlib
+import sys
+
+PYTHON_KOKU = pathlib.Path(__file__).resolve().parent.parent
+if str(PYTHON_KOKU) not in sys.path:
+    sys.path.insert(0, str(PYTHON_KOKU))
+
+
 import pandas as pd
 
-spec = importlib.util.spec_from_file_location('pipeline', 'mesaj_zamanlamasi_pipeline-v2.py')
+# ESKİDEN CWD'YE GÖRELİYDİ ('mesaj_zamanlamasi_pipeline-v2.py') — yani yalnızca `python/`
+# dizininden çağrılınca çalışıyordu. Artık mutlak yol.
+spec = importlib.util.spec_from_file_location('pipeline', PYTHON_KOKU / 'mesaj_zamanlamasi_pipeline-v2.py')
 pipeline = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pipeline)
 

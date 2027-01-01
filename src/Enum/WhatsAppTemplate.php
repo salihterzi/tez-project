@@ -214,6 +214,17 @@ enum WhatsAppTemplate: string
     case GunlukHatirlatmaOvgu = 'gunluk_kontrol_ovgu_v5';
 
     /**
+     * Günlük Kontrol kanalının ÜÇÜNCÜ varyantı: sapma bildirimi (2026-12-31, İP-E).
+     *
+     * `_v1` — yeni şablon, sürüm yükseltmesi değil. Düz/övgü ile AYNI slotu kullanır (aynı
+     * gün, aynı saat, aynı URL butonu); ek mesaj değildir.
+     *
+     * ÜÇ PARAMETRE: `{{1}}` ad · `{{2}}` gözlenen dilim · `{{3}}` beyan edilen dilim. Düz ve
+     * övgü varyantlarında tek parametre var; Meta onayında üçüne de örnek değer verildi.
+     */
+    case GunlukHatirlatmaSapma = 'gunluk_kontrol_sapma_v1';
+
+    /**
      * Bu şablonun Meta'da sabit tanımlı QUICK_REPLY buton metinleri — `templates.docx`'ten
      * birebir, persona'dan bağımsız. Boş dizi = buton yok (kapanış ya da zorunlu bilgilendirme).
      *
@@ -253,7 +264,8 @@ enum WhatsAppTemplate: string
             // 2026-10-29 (kullanıcı kararı): bu ikisinin butonu QUICK_REPLY DEĞİL, URL. Metin
             // yalnızca kayıt amaçlı duruyor -- bu şablonlar hiç reaktif gönderilmiyor, yani
             // buradan okunup interaktif buton olarak kurulmuyor.
-            self::GunlukHatirlatmaDuz, self::GunlukHatirlatmaOvgu => ["E-kampüs'e git"],
+            self::GunlukHatirlatmaDuz, self::GunlukHatirlatmaOvgu,
+            self::GunlukHatirlatmaSapma => ["E-kampüs'e git"],
 
             self::T2SinavOncesiV1 => ['Göz atacağım', 'Zaten çalışıyorum', 'Şu an uygun değil'],
             self::T2SinavOncesiV2 => ['İyi gidiyor', 'Biraz zorlanıyorum', 'Henüz başlamadım'],

@@ -149,8 +149,10 @@ başında bir kez yapılması yeterli DEĞİLDİR."*
 
 **Dönem içinde çalıştırılmayacak python betikleri.** Eşik türetmeleri bir kez koşuldu ve
 sonuçları koda gömüldü; dönem içinde çalıştırmak eşiği değiştirebilir ve analizde "müdahale"
-tanımını bozar: `t2_esik_kalibrasyonu.py`, `_sim_gun_esik.py` (gün eşiği = 10),
-`_sim_n_esik.py` (saat eşiği n = 4), `_sim_q_esik.py`, `_sim_faz_esik.py`, `_sim_2572_*.py`.
+tanımını bozar: `kalibrasyon/t2_esik.py`, `kalibrasyon/gun_esik.py` (gün eşiği = 10),
+~~`_sim_n_esik.py`, `_sim_q_esik.py`, `_sim_faz_esik.py`, `_sim_2572_*.py`~~ — beşi de
+2026-12-31'de **silindi** (kullanılmıyorlardı). Kalanlar `python/kalibrasyon/` altında ve
+dönem içinde çalıştırılmamaları kuralı onlar için geçerli.
 Tez ölçümleri (`metin_kodlama.py`, `faz_gozlem_raporu.py`, `aylik_gozlem_raporu.py`) dönemden
 bağımsız, gerektiğinde çalıştırılır.
 

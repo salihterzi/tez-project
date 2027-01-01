@@ -1,4 +1,69 @@
 """
+PENCERE 14 GÜN, KİŞİSEL GÜN SAYISI HER FAZDA 4 (2027-01-01, TODO Z24) — **SÜRÜM 4**
+===================================================================================
+İki değişiklik aynı koşumda uygulandı; ikisi de FAZ atamasını ya da liste bileşimini
+değiştirdiği için `HESAP_SURUMU` 3 → **4** yapıldı.
+
+  1. `DonemTakvimi.sinav_oncesi_pencere_gun` **7 → 14** ve alanın VARSAYILANI KALDIRILDI.
+     Tüm kalibrasyon 7 günlük pencerede koşmuştu; üretimin `term_phases` tablosu ise 14
+     diyordu (`method.md` §7.14). Ölçüm 14'ü destekledi
+     (`gerekce/sinav_oncesi_pencere.py`): sınava hizalanmış 7 günlük bloklarda son hafta
+     ara sınavda 1,85x / finalde 1,84x; ikinci hafta ara sınavda arka plan sürüklenmesinin
+     **2,61 katı**. KANIT ASİMETRİK: finalde ikinci haftanın artışı (1,05x) sürüklenmeden
+     ayırt edilemiyor — tezde böyle beyan edilmeli.
+  2. `KISISEL_GUN_SAYISI` **{3, 4, 4} → {4, 4, 4}**. Ayrıntı o sabitin kendi notunda;
+     özet: önceki izi döngüseldi, ölçüldü ve üç fazda da N* = 4 çıktı.
+
+SÜRÜM GEÇMİŞİ: 1 = sınav günleri dâhil · 2 = hariç · 3 = + sınav olayları · **4 = + 14 günlük
+pencere ve kişisel gün sayısı 4**. Aşağıdaki katmanlar o günlerin gerekçelerini taşır;
+sayıları (ör. %26,6 / %27,7) o günün pencere tanımıyla ölçülmüştür.
+===================================================================
+
+SINAV GÜNLERİ HESAPTAN ÇIKARILDI (2026-12-30, İP-F / TODO Z15)
+==============================================================
+Bu model 2026-12-30'a kadar sınav GÜNLERİNİ de hesaba katıyordu. Ölçüldü ve etki büyük
+çıktı — üstelik saat modelindekinden **daha kötü**, çünkü rastgele değil **haftanın gününde
+sistematik**:
+
+  * Dört sınav gününün HEPSİ Cumartesi/Pazar (2025-04-19/20, 2025-05-24/25).
+  * Sınav öncesi fazlarında etkinliğin **%26,6** ve **%27,7'si** bu günlerde
+    (dönem genelinde %13,9'du — faz içinde dörtte birden fazla).
+  * Hariç tutulunca en yoğun gün **Cumartesi'den Cuma'ya** geçiyor:
+    Cumartesi %24,6 → %8,1, Cuma %18,0 → %24,6.
+
+Bugünkü popülasyon sıralaması (Cumartesi · Cuma · Pazar · Perşembe) bu yüzden bir
+ARTEFAKTTI, ve `KISISEL_GUN_SAYISI['ara_sinav_oncesi'] = 4` olduğu için ilk dört sıranın
+TAMAMINI etkiliyordu.
+
+Gerekçe saat tarafındakiyle aynı: `Phase::SinavGunu` gereği o günlerde **hiçbir proaktif
+mesaj gitmiyor**, dolayısıyla o günler gönderim gününü bilgilendirmemeli — sıralama, asla
+gönderim yapılmayacak günlerden besleniyordu.
+
+T1 TUZAĞI DA KAPATILDI: `gun_tahmini_gecmisi`'ye `hesap_surumu` kolonu eklendi. Varlık
+kontrolü artık sürüme bağlı, yoksa kayıtlı geçmiş eski yöntemle kalır ve Seçenek C önselleri
+kirli sinyali yeni döneme taşırdı. Sürüm 1 = sınav günleri dâhil, **sürüm 2 = hariç**.
+
+SINAV OLAYLARI DA DÂHİL EDİLDİ (2026-12-31, sürüm 3). Bu model yalnızca `materyal_erisim_log`
+kullanıyordu (`veriyi_yukle`'nin `sin` çıktısını atıyordu), oysa:
+
+  * `mat_sin_birlestir()`'in KENDİ docblock'u onun "zamanlama modeli için" yazıldığını söylüyor;
+  * tetikleyicileri besleyen `ogrenci_erisim_ozeti.py` öteden beri BİRLEŞTİRİYOR;
+  * dilim modeli de birleştiriyor — iki eksen aynı mesajı besliyor, farklı olay kümesi
+    kullanmaları savunulamazdı.
+
+`KARARLAR.md`'de aksine bir karar YOK, yani bu bir gözden kaçmaydı.
+
+ETKİSİ ÖLÇÜLDÜ VE KÜÇÜK: sınav olaylarının hafta günü dağılımı materyal erişiminkiyle
+neredeyse aynı — en büyük fark **1,6 puan** (Pazartesi), ve sınav olayları birleşik kümenin
+yalnızca **%9,2'si**. Dilim ekseninde F5'in bulduğunun aynısı. Yani değişiklik isabet için
+değil TUTARLILIK için yapıldı; beklenen yan etkisi bireysel satır payının bir miktar ARTMASI
+(daha çok öğrenci `GUN_MIN_FAZ_GOZLEM_ESIGI` eşiğini geçiyor) — İP-F'in bedelinin tersi.
+
+Gün ekseninin yapısal sınırları (ölçüldü, `reports/zamanlama-uygulama-listesi.md` §9b):
+satırların yalnızca **%16,9'u bireysel**, 4.–7. sıralar **hiç** bireysel değil, öğrencilerin
+**%57,3'ü** için liste baştan sona popülasyon.
+==============================================================
+
 Gün Hibrit (Öğrenci x Faz Bazlı, Kategorik, Top-N) Tahmin
 ====================================================
 `mesaj_zamanlamasi_hibrit.py` saat için Seçenek A/B kararını (öğrenci, faz)
@@ -14,11 +79,11 @@ haftanın tamamı) -- `MessageDispatchScheduler`'ın `weekly_hours_available`'a
 göre bu listeden baştan N gün alması (array_slice, SADECE KIRPAR, UZATAMAZ)
 eski kısa listelerde (3/4 gün) "4 günden fazla" diyen öğrenciler için
 gerçekte var olmayan bir 4./5./6./7. günü hiç üretemiyordu. AMA bireysel
-veriden TÜM 7 günü güvenilir sıralamaya çalışmak (bkz. `_sim_gun_esik.py`'nin
+veriden TÜM 7 günü güvenilir sıralamaya çalışmak (bkz. `kalibrasyon/gun_esik.py`'nin
 top_n=7 denemesi) popülasyon taban çizgisini HİÇBİR test edilen n'de (35'e
 kadar) geçemedi -- yani haftanın 4-7. günlerini ayırt etmek için bireysel
 veri yeterince güçlü bir sinyal DEĞİL. Bu yüzden `KISISEL_GUN_SAYISI` (eski
-`FAZ_TOP_N`, DEĞİŞMEDİ: normal_hafta=3, sınav öncesi=4) ile `TOPLAM_GUN_SAYISI`
+`FAZ_TOP_N`; 2027-01-01'den beri her fazda **4**) ile `TOPLAM_GUN_SAYISI`
 (7, yeni) AYRIŞTIRILDI:
 
   - Bir öğrencinin bir fazda >= GUN_MIN_FAZ_GOZLEM_ESIGI gözlemi varsa, o
@@ -59,19 +124,20 @@ veri yeterince güçlü bir sinyal DEĞİL. Bu yüzden `KISISEL_GUN_SAYISI` (esk
     otomatik kapsar -- saat pipeline'ındaki gibi ayrı bir cold-start adımına
     gerek kalmaz.
 
-ÖNEMLİ: GUN_MIN_FAZ_GOZLEM_ESIGI, saat modelinin MIN_FAZ_GOZLEM_ESIGI'sinden
+ÖNEMLİ: GUN_MIN_FAZ_GOZLEM_ESIGI, EMEKLİ saat modelinin MIN_FAZ_GOZLEM_ESIGI'sinden
+(o sabit 2026-12-30'da üretimden çıktı, bkz. reports/method.md §4.1)
 (mixedlm BLUP shrinkage formülünden türetilmiş) KASITLI olarak AYRI ve FARKLI
 bir sabittir -- o formül (sigma^2/tau^2) sürekli/dairesel regresyona özgüdür,
 buradaki top-N mod/frekans mekanizmasına aktarılamaz (bkz. proje sohbet
 geçmişi). Bunun yerine ampirik alt-örnekleme (subsampling) ile türetildi:
 veri-zengin öğrencilerin (>=40 gözlem) TÜM verisinden çıkan top-`KISISEL_GUN_
 SAYISI` "gerçek" kabul edilip, farklı n boyutlarında rastgele alt-örneklemlerin
-bu "gerçek"le örtüşme oranı ölçüldü (bkz. python/_sim_gun_esik.py). %70 hedef
+bu "gerçek"le örtüşme oranı ölçüldü (bkz. python/kalibrasyon/gun_esik.py). %70 hedef
 örtüşme oranını ilk aşan n=10 çıktı -- üç fazda da aynı (top_n 3 veya 4 olsa
 da), bu yüzden faza özel ayrım yerine tek sabit kullanılıyor. Not: n=top_n
 (örn. 4) ile örtüşme sadece ~%55 idi -- top-N kadar günü anlamlı sıralamak
 için top_n'in kendisi değil, birkaç katı gözlem gerekiyor. Bu eşik SADECE
-`KISISEL_GUN_SAYISI` (3/4) için geçerli -- `TOPLAM_GUN_SAYISI`'nın (7) TAMAMINI
+`KISISEL_GUN_SAYISI` (2027-01-01'den beri 4) için geçerli -- `TOPLAM_GUN_SAYISI`'nın (7) TAMAMINI
 bireysel veriden sıralamak İÇİN AYRICA denendi (2026-10-18) ve popülasyon
 taban çizgisini HİÇBİR test edilen n'de (35'e kadar) geçemedi; bu yüzden
 4-7. günler için eşik YOK -- her zaman popülasyondan dolar.
@@ -97,6 +163,21 @@ warnings.filterwarnings('ignore')
 
 GECMIS_TABLOSU = 'gun_tahmini_gecmisi'
 
+# T1 ÇÖZÜMÜ (2026-12-30, Z15) — YÖNTEM SÜRÜMÜ.
+# `gecmis_donem_var_mi()` "bu dönem için herhangi bir satır var mı" diye soruyordu ve
+# *"tarihte kalmış bir dönem bir daha değişmez"* diyerek hesabı atlıyordu. Ama DÖNEM
+# değişmese de YÖNTEM değişti: sınav günleri artık hesaptan çıkarılıyor. Sürüm kolonu
+# olmadan kayıtlı geçmiş eski yöntemle kalır, kendiliğinden düzelmez ve Seçenek C önselleri
+# (`secenek_c_onceki_donem_onseli`) eski yöntemin çıktısını yeni döneme taşır.
+#
+# Saat tarafındaki `dilim_tahmini_gecmisi.hesap_surumu` ile AYNI desen. Eski satırlar
+# SİLİNMEZ — silme, eski yöntemin ne ürettiğinin kaydını yok eder ve yeniden hesap yarıda
+# kalırsa elde hiçbir şey kalmaz.
+#   sürüm 1 = sınav günleri DÂHİL, yalnızca materyal       (2026-12-30 öncesi)
+#   sürüm 2 = sınav günleri HARİÇ, yalnızca materyal       (2026-12-31)
+#   sürüm 3 = sınav günleri HARİÇ, materyal + SINAV olayı   (2026-12-31, aynı gün)
+HESAP_SURUMU = 4
+
 # Modül adı tire içerdiği için (`mesaj_zamanlamasi_pipeline-v2.py`) doğrudan import
 # edilemiyor; mesaj_zamanlamasi_hibrit.py'deki gibi dosyayı yoluna göre yüklüyoruz --
 # veri yükleme/öznitelik fonksiyonlarını yeniden yazıp dosyaların birbirinden
@@ -110,19 +191,44 @@ FAZLAR = pipeline.FAZLAR
 
 MIN_GOZLEM_ESIGI = pipeline.MIN_GOZLEM_ESIGI    # popülasyon havuzuna dahil olmak için (toplam)
 
-# Saat modelinin MIN_FAZ_GOZLEM_ESIGI'sinden KASITLI olarak ayrı -- ampirik
-# alt-örnekleme ile türetildi (bkz. python/_sim_gun_esik.py), SADECE
-# `KISISEL_GUN_SAYISI` (3/4) için geçerli -- `TOPLAM_GUN_SAYISI`'nın (7) kalan
+# EMEKLİ saat modelinin MIN_FAZ_GOZLEM_ESIGI'sinden KASITLI olarak ayrı (o sabit
+# 2026-12-30'da üretimden çıktı; türetmesi method.md §4.1'de tarihsel kayıt) -- ampirik
+# alt-örnekleme ile türetildi (bkz. python/kalibrasyon/gun_esik.py), SADECE
+# `KISISEL_GUN_SAYISI` (4) için geçerli -- `TOPLAM_GUN_SAYISI`'nın (7) kalan
 # günleri için bir eşik YOK, her zaman popülasyondan dolar (bkz. modül
 # docstring'indeki "ÖNEMLİ" notu).
 GUN_MIN_FAZ_GOZLEM_ESIGI = 10
 
 GUN_ADLARI = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar']
 
-# Bireysel veriden GÜVENLE sıralanmaya ÇALIŞILAN gün sayısı -- DEĞİŞMEDİ, hâlâ
-# ampirik olarak doğrulanmış 3/4 (normal haftada etkileşim daha dağınık, sınav
-# öncesi ~7 günlük pencerede daha yoğun). Eski adı FAZ_TOP_N idi.
-KISISEL_GUN_SAYISI = {'normal_hafta': 3, 'ara_sinav_oncesi': 4, 'final_oncesi': 4}
+# Bireysel veriden GÜVENLE sıralanmaya ÇALIŞILAN gün sayısı. Eski adı FAZ_TOP_N idi.
+#
+# 2027-01-01 (Z24, kullanıcı kararı): **{3, 4, 4} → her fazda 4.** Faz ayrımı kaldırıldı.
+#
+# ÖNCEKİ GEREKÇENİN İZİ DÖNGÜSELDİ: bu yorum ve `method.md` §2.4, değerin "ampirik
+# alt-örnekleme ile türetildiğini" ve üreticisinin `kalibrasyon/gun_esik.py` olduğunu
+# söylüyordu. O betik değeri GİRDİ olarak okuyor (`FAZ_TOP_N = gun_mod.KISISEL_GUN_SAYISI`)
+# ve `top_n`'i hiç taramıyor. Elde bulunan tek olgu `top_n = 7`'nin başarısız olmasıydı —
+# bu 7'yi ELER, 3/4'ü SEÇMEZ.
+#
+# ÖLÇÜM (`gerekce/kisisel_gun_sayisi.py`, 14 günlük pencere, üretim semantiği): iki boyutlu
+# (N, n) alt-örnekleme, ölçüt N'E ÖZGÜ popülasyon taban çizgisi (sabit oran DEĞİL — örtüşme
+# N'ye bölündüğü için taban N ile yükseliyor: %38,8 → %68,7). Üretim gözlem eşiğinde
+# (GUN_MIN_FAZ_GOZLEM_ESIGI = 10) tabanı geçen en büyük N:
+#
+#     normal_hafta      N* = 4   (üretimdeki 3 TEMKİNLİYDİ)
+#     ara_sinav_oncesi  N* = 4   (doğrulandı)
+#     final_oncesi      N* = 4   (doğrulandı)
+#
+# FAZ AYRIMI BU EŞİKTE DESTEKLENMİYOR, ama BİR BASAMAK YUKARIDA BELİRİYOR: N = 5 için
+# gereken asgari gözlem sınav fazlarında 12, normal haftada 20. Yani özgün gerekçe
+# ("sınav öncesi pencerede etkinlik daha dar bir gün kümesine toplanır") yanlış DEĞİL,
+# yanlış EŞİKTE uygulanmıştı. `GUN_MIN_FAZ_GOZLEM_ESIGI` yükseltilirse ayrım yeniden
+# gerekçeli hale gelir ve yönü bugünküyle AYNI olur — o zaman bu sözlük yeniden ayrışır.
+# SÖZLÜK BU YÜZDEN SKALER YAPILMADI: faz anahtarları duruyor.
+#
+# Tam kayıt: `reports/degisken_kararlari.md` madde 9.
+KISISEL_GUN_SAYISI = {'normal_hafta': 4, 'ara_sinav_oncesi': 4, 'final_oncesi': 4}
 
 # Çıktının TOPLAM uzunluğu -- 2026-10-18 (kullanıcı kararı): haftanın TAMAMI (7).
 # `MessageDispatchScheduler`'ın `weekly_hours_available`'a göre `observed_days`
@@ -130,7 +236,7 @@ KISISEL_GUN_SAYISI = {'normal_hafta': 3, 'ara_sinav_oncesi': 4, 'final_oncesi': 
 # 3/4'lük listelerde "4 günden fazla" diyen öğrenciler için gerçekte var
 # olmayan bir 4./5./6./7. günü hiç üretemiyordu. KISISEL_GUN_SAYISI'nın ÖTESİNDE
 # kalan günler HER ZAMAN popülasyondan tamamlanıyor (bkz. modül docstring'i) --
-# bireysel veriden tüm 7'yi sıralamaya çalışmak DENENDİ (_sim_gun_esik.py,
+# bireysel veriden tüm 7'yi sıralamaya çalışmak DENENDİ (kalibrasyon/gun_esik.py,
 # top_n=7) ve popülasyon taban çizgisini hiçbir n'de geçemedi.
 TOPLAM_GUN_SAYISI = 7
 
@@ -292,21 +398,42 @@ def _gecmis_tablosunu_hazirla(conn):
                 tahmini_gun VARCHAR(16) NOT NULL,
                 yontem VARCHAR(64) NOT NULL,
                 hesaplanma_tarihi DATETIME NOT NULL,
-                PRIMARY KEY (ogrenci_no, yil, donem, faz, gun_sira),
+                hesap_surumu SMALLINT NOT NULL DEFAULT 1,
+                PRIMARY KEY (ogrenci_no, yil, donem, faz, gun_sira, hesap_surumu),
                 INDEX idx_gun_tahmini_gecmisi_ogrenci_faz (ogrenci_no, faz)
             ) DEFAULT CHARACTER SET utf8mb4
         """)
+
+        # GERİYE DÖNÜK GEÇİŞ (2026-12-30): tablo zaten varsa `hesap_surumu` kolonu yok ve
+        # birincil anahtar onu içermiyor. İkisi de idempotent biçimde eklenir — mevcut
+        # satırlar DEFAULT 1 alır, yani "sınav günleri dâhil" olarak işaretlenmiş olur.
+        cursor.execute(f"""
+            SELECT COUNT(*) AS v FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = '{GECMIS_TABLOSU}'
+               AND column_name = 'hesap_surumu'
+        """)
+        if 0 == cursor.fetchone()['v']:
+            print(f"    [geçiş] {GECMIS_TABLOSU}.hesap_surumu ekleniyor (mevcut satırlar = 1)...")
+            cursor.execute(
+                f"ALTER TABLE {GECMIS_TABLOSU} ADD COLUMN hesap_surumu SMALLINT NOT NULL DEFAULT 1")
+            cursor.execute(
+                f"ALTER TABLE {GECMIS_TABLOSU} DROP PRIMARY KEY, "
+                f"ADD PRIMARY KEY (ogrenci_no, yil, donem, faz, gun_sira, hesap_surumu)")
     conn.commit()
 
 
 def gecmis_donem_var_mi(conn, yil, donem):
-    """Bu (yil, donem) için `gun_tahmini_gecmisi`'nde zaten kayıt var mı? Geçmiş
-    dönemlerin verisi sabit olduğundan (tarihte kalmış bir dönem bir daha
-    değişmez), bir kere hesaplanan dönem TEKRAR hesaplanmaz."""
+    """Bu (yil, donem) için `gun_tahmini_gecmisi`'nde GÜNCEL SÜRÜMLE hesaplanmış kayıt var mı?
+
+    2026-12-30'a kadar bu soru *"herhangi bir satır var mı"* idi ve gerekçesi
+    *"tarihte kalmış bir dönem bir daha değişmez"* idi. Dönem değişmiyor ama YÖNTEM değişti
+    (sınav günleri hesaptan çıkarıldı), bu yüzden kontrol artık {@see HESAP_SURUMU}'ne bağlı:
+    eski sürümle hesaplanmış satırlar "var" saymaz, dönem yeniden hesaplanır."""
     with conn.cursor() as cursor:
         cursor.execute(
-            f"SELECT 1 FROM {GECMIS_TABLOSU} WHERE yil = %s AND donem = %s LIMIT 1",
-            (yil, donem),
+            f"SELECT 1 FROM {GECMIS_TABLOSU} "
+            f"WHERE yil = %s AND donem = %s AND hesap_surumu = %s LIMIT 1",
+            (yil, donem, HESAP_SURUMU),
         )
         return cursor.fetchone() is not None
 
@@ -323,17 +450,24 @@ def gecmis_donemi_yaz(conn, tahmin_df, yil, donem):
     satirlar = [
         (
             int(r.ogrenci_no), yil, donem, r.FAZ, int(r.gun_sira),
-            int(r.tahmini_gun_index), r.tahmini_gun, r.yontem,
+            int(r.tahmini_gun_index), r.tahmini_gun, r.yontem, HESAP_SURUMU,
         )
         for r in tahmin_df.itertuples(index=False)
     ]
 
     with conn.cursor() as cursor:
-        cursor.execute(f"DELETE FROM {GECMIS_TABLOSU} WHERE yil = %s AND donem = %s", (yil, donem))
+        # DELETE SÜRÜM KAPSAMLIDIR (2026-12-30): yalnızca GÜNCEL sürümün satırları silinir.
+        # Eski sürümün satırları kalır — silinirse eski yöntemin ne ürettiğinin kaydı yok
+        # olur ve yeniden hesap yarıda kalırsa elde hiçbir şey kalmaz. Yeniden çalıştırma
+        # yine idempotent: aynı sürüm için önce silinip sonra yazılıyor.
+        cursor.execute(
+            f"DELETE FROM {GECMIS_TABLOSU} WHERE yil = %s AND donem = %s AND hesap_surumu = %s",
+            (yil, donem, HESAP_SURUMU))
         cursor.executemany(f"""
             INSERT INTO {GECMIS_TABLOSU}
-                (ogrenci_no, yil, donem, faz, gun_sira, tahmini_gun_index, tahmini_gun, yontem, hesaplanma_tarihi)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                (ogrenci_no, yil, donem, faz, gun_sira, tahmini_gun_index, tahmini_gun, yontem,
+                 hesap_surumu, hesaplanma_tarihi)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
         """, satirlar)
     conn.commit()
 
@@ -364,14 +498,17 @@ def kisi_bazli_son_onselleri_getir(conn, aktif_yil, aktif_donem):
             SELECT ogrenci_no, faz, MAX(yil * 100 + donem) AS son_donem_kodu
             FROM {GECMIS_TABLOSU}
             WHERE yontem LIKE 'secenek_b%%' AND (yil * 100 + donem) < %s
+              AND hesap_surumu = %s
             GROUP BY ogrenci_no, faz
         ) son ON son.ogrenci_no = g.ogrenci_no AND son.faz = g.faz
              AND (g.yil * 100 + g.donem) = son.son_donem_kodu
-        WHERE g.yontem LIKE 'secenek_b%%'
+        WHERE g.yontem LIKE 'secenek_b%%' AND g.hesap_surumu = %s
         ORDER BY g.ogrenci_no, g.faz, g.gun_sira
     """
     with conn.cursor() as cursor:
-        cursor.execute(sorgu, (aktif_kodu,))
+        # SÜRÜM SÜZGECİ ŞART (2026-12-30): süzülmezse eski yöntemle (sınav günleri DÂHİL)
+        # hesaplanmış önseller yeni döneme taşınır ve Seçenek C sessizce kirli sinyal besler.
+        cursor.execute(sorgu, (aktif_kodu, HESAP_SURUMU, HESAP_SURUMU))
         satirlar = cursor.fetchall()
 
     return pd.DataFrame(satirlar, columns=['ogrenci_no', 'FAZ', 'gun_sira', 'tahmini_gun_index', 'yontem'])
@@ -403,8 +540,9 @@ def gecmis_donemleri_hesapla_ve_yaz(engine, conn, aktif_yil, aktif_donem):
             continue
 
         print(f"   -> {y}/{d} geçmiş dönemi hesaplanıyor (gun_tahmini_gecmisi'nde henüz yok)...")
-        g_mat, _, g_dem = pipeline.veriyi_yukle(engine, yil=y, donem=d)
-        g_mat = pipeline.oznitelik_olustur(g_mat, takvim)
+        g_mat, g_sin, g_dem = pipeline.veriyi_yukle(engine, yil=y, donem=d)
+        g_mat = pipeline.mat_sin_birlestir(g_mat, g_sin)
+        g_mat = pipeline.oznitelik_olustur(g_mat, takvim, sinav_gunlerini_haric_tut=True)
         g_dem = pipeline.demografik_hazirla(g_dem)
         g_tahmin_df = model_kur_ve_tahmin_et_gun_hibrit(g_mat, g_dem)
         yazilan = gecmis_donemi_yaz(conn, g_tahmin_df, y, d)
@@ -460,7 +598,7 @@ def student_profile_gozlem_gunlerini_yaz(tahmin_df):
 # ANA AKIŞ
 # =====================================================================
 
-def main(yil=2024, donem=2):
+def main(yil=2024, donem=2, yaz=True):
     """`yil`/`donem`: bu çalıştırmanın AKTİF dönemi -- `student_profile.observed_days`'e
     yazılacak (yani "şu an geçerli") sonuç bu dönem için hesaplanır. Seçenek C'nin
     önsel kaynağı artık CSV DEĞİL, DB'dir (kullanıcı kararı) -- bkz. modül
@@ -482,10 +620,11 @@ def main(yil=2024, donem=2):
 
         print(f"1) Veri yükleniyor ({yil}/{donem})...")
         takvim = pipeline.TAKVIM_KAYITLARI.get((yil, donem), pipeline.BAHAR_2024_TAKVIMI)
-        mat, _, dem = pipeline.veriyi_yukle(engine, yil=yil, donem=donem)
+        mat, sin, dem = pipeline.veriyi_yukle(engine, yil=yil, donem=donem)
+        mat = pipeline.mat_sin_birlestir(mat, sin)
 
-        print("2) Öznitelikler oluşturuluyor...")
-        mat = pipeline.oznitelik_olustur(mat, takvim)
+        print("2) Öznitelikler oluşturuluyor (sınav günleri hariç — İP-F)...")
+        mat = pipeline.oznitelik_olustur(mat, takvim, sinav_gunlerini_haric_tut=True)
         dem = pipeline.demografik_hazirla(dem)
 
         print("3) Gün hibrit modeli (öğrenci x faz bazlı Seçenek A/B/C, kategorik top-N) kuruluyor...")
@@ -508,9 +647,16 @@ def main(yil=2024, donem=2):
         print("\nSonuç örneği:")
         print(tahmin_df.head(20).to_string(index=False))
 
-        print(f"\n4) Bu dönemin ({yil}/{donem}) sonucu gun_tahmini_gecmisi'ne yazılıyor "
-              f"(gelecek dönemler için önsel olsun diye)...")
-        gecmis_donemi_yaz(conn, tahmin_df, yil, donem)
+        if yaz:
+            print(f"\n4) Bu dönemin ({yil}/{donem}) sonucu gun_tahmini_gecmisi'ne yazılıyor "
+                  f"(sürüm {HESAP_SURUMU}; gelecek dönemler için önsel olsun diye)...")
+            gecmis_donemi_yaz(conn, tahmin_df, yil, donem)
+        else:
+            print(f"\n4) KURU KOŞUM: gun_tahmini_gecmisi'ne YAZILMADI.")
+
+    if not yaz:
+        print("\n5) KURU KOŞUM (--dry-run): student_profile.observed_days'e YAZILMADI.")
+        return
 
     print("\n5) student_profile.observed_days yazılıyor...")
     yazilan = student_profile_gozlem_gunlerini_yaz(tahmin_df)
@@ -518,7 +664,21 @@ def main(yil=2024, donem=2):
 
 
 if __name__ == "__main__":
-    # Koşum kaydı (2026-12-20): gece hattının sessizce durup durmadığını `kosum_gecmisi`
-    # tablosundan görebilmek için. İş mantığına DOKUNMUYOR — yalnızca main()'i sarıyor.
-    with kosum("mesaj_zamanlamasi_gun_hibrit"):
-        main()
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Gözlenen gün modeli (kategorik, top-N)")
+    ap.add_argument("--yil", type=int, default=2024, help="akademik yılın BAŞLANGIÇ yılı")
+    ap.add_argument("--donem", type=int, default=2)
+    ap.add_argument("--dry-run", dest="kuru", action="store_true",
+                    help="student_profile ve gun_tahmini_gecmisi'ne YAZMA — hesapla ve raporla")
+    _a = ap.parse_args()
+
+    # Kuru koşum `kosum_gecmisi`'ne yazmaz: gece hattının sağlık kaydını kirletmemeli
+    # (saat/dilim betiğindeki aynı gerekçe).
+    if _a.kuru:
+        main(_a.yil, _a.donem, yaz=False)
+    else:
+        # Koşum kaydı (2026-12-20): gece hattının sessizce durup durmadığını `kosum_gecmisi`
+        # tablosundan görebilmek için. İş mantığına DOKUNMUYOR — yalnızca main()'i sarıyor.
+        with kosum("mesaj_zamanlamasi_gun_hibrit"):
+            main(_a.yil, _a.donem, yaz=True)

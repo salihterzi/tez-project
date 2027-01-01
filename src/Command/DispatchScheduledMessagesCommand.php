@@ -6,6 +6,7 @@ use App\Entity\ScheduledMessage;
 use App\Enum\EngagementTrigger;
 use App\Enum\FlowStep;
 use App\Enum\ScheduledMessageKind;
+use App\Enum\WhatsAppTemplate;
 use App\Repository\ScheduledMessageRepository;
 use App\Repository\SentMessageLogRepository;
 use App\Repository\StudentProfileRepository;
@@ -280,6 +281,29 @@ class DispatchScheduledMessagesCommand extends Command
             $profil = $this->studentProfileRepository->find($kayit->getStudentId());
             $profil?->setPendingFlowStep(FlowStep::Hatirlatma72SaatYanitiBekleniyor);
         } elseif (ScheduledMessageKind::GunlukKontrol === $kayit->getKind()) {
+            // SAPMA VARYANTI GÖNDERİLDİYSE DURUM GEÇİŞİ (2026-12-31, İP-E) — "önce gönder,
+            // sonra kaydet": durum ancak mesaj GERÇEKTEN gittikten sonra `soruldu`'ya geçer ve
+            // tavan sayacı ancak o zaman artar. Zamanlama anında yapılsaydı, gönderilemeyen bir
+            // mesaj öğrencinin iki sorusundan birini harcardı.
+            //
+            // Şablon adından anlaşılıyor: `gunluk_kontrol_sapma_v1_*`. `kind` üçünde de
+            // `GunlukKontrol` olduğu için ayırt edici tek alan budur.
+            $sapmaGonderildi = str_starts_with(
+                $kayit->getTemplateMetaName(),
+                WhatsAppTemplate::GunlukHatirlatmaSapma->value,
+            );
+
+            if ($sapmaGonderildi) {
+                $sapmaProfili = $this->studentProfileRepository->find($kayit->getStudentId());
+                // Önerilen dilim, şablonun 2. parametresidir (bkz. EvaluateDailyTriggersCommand'ın
+                // $sablonParametreleri dizisi: [ad, gözlenen, beyan]). Saklanması ŞART — ret
+                // yeniden kurulurken "dilim değişti mi" testi buna bakıyor.
+                $onerilen = $kayit->getBodyParameters()[1] ?? null;
+                if (null !== $sapmaProfili && null !== $onerilen) {
+                    $sapmaProfili->sapmaSorusuSoruldu($onerilen);
+                }
+            }
+
             // 2026-10-19 (kullanıcı kararı): T1-T4'ten AYRI bir bütçe — haftalık TETİKLEYİCİ
             // sayacını (`recordMessageSent()`) KASITLI ARTIRMAZ (bkz. ScheduledMessageKind::
             // GunlukKontrol docblock'u); rotasyon takibi de yok (tek varyant/tür).

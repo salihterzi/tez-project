@@ -37,15 +37,40 @@ final class MessageFrequencyPolicy
     private const int HAFTALIK_UST_SINIR = 1;
 
     /**
-     * Bir öğrenciye bir GÜN içinde gidebilecek toplam mesaj sayısı (gelen + giden, proaktif +
-     * reaktif — bkz. {@see \App\Entity\StudentProfile::$dailyMessageCount}). Haftalık
-     * TETİKLEYİCİ sınırından ({@see self::HAFTALIK_UST_SINIR}) bağımsızdır.
+     * Bir öğrenciye **OTURUM-GÜN** başına gidebilecek toplam mesaj sayısı (gelen + giden,
+     * proaktif + reaktif — bkz. {@see \App\Entity\StudentProfile::$dailyMessageCount}).
+     * Haftalık TETİKLEYİCİ sınırından ({@see self::HAFTALIK_UST_SINIR}) bağımsızdır.
      *
-     * 2026-10-28: Bu sabit önce {@see \App\Controller\WhatsAppWebhookController}'ın özel
-     * sabitiydi ve YALNIZCA webhook'un gelen mesaj yolunda kontrol ediliyordu. Proaktif
-     * gönderim ({@see \App\Command\DispatchScheduledMessagesCommand}) sayacı artırıyor ama
-     * hiç KONTROL etmiyordu — yani günlük bütçesi dolu bir öğrenciye kuyruktaki mesajlar
-     * gönderilmeye devam ediyordu. Sabit buraya taşındı ki iki taraf aynı kaynağı kullansın.
+     * BİRİM İKİ SINIRLA BİRDEN SIFIRLANIR (2027-01-01'de netleştirildi). Adı "GÜNLÜK" olduğu
+     * için yalnızca gün sanılıyordu; sayaç aslında iki yerde sıfırlanıyor:
+     *
+     *   1. {@see \App\Entity\StudentProfile::gunlukMesajSayisi()} gün değişince **0 döndürür**
+     *      (`daily_message_at` tarih karşılaştırması; gece yarısı ayrı bir sıfırlama işi yok),
+     *   2. {@see \App\Entity\StudentProfile::oturumuBaslat()} her proaktif gönderimde sayacı
+     *      **1'e çeker** (2026-10-28 kararı: "Sınır oturumda 10 mesaj").
+     *
+     * Yani etkin sınır "oturum-gün başına 10"tur; hangi sınır önce gelirse. Bu docblock önceden
+     * yalnızca GÜNÜ, `KARARLAR.md`'nin 2026-10-28 kaydı ise yalnızca OTURUMU söylüyordu —
+     * ikisi de yarım doğruydu. Alan/sabit adı birimi eksik anlatmaya devam ediyor; yeniden
+     * adlandırma migration gerektirdiği için yapılmadı (`degisken_kararlari.md` md. 11, sınırlılık 3).
+     *
+     * DEĞER KALİBRE EDİLMEMİŞTİR — kategori **H**, kullanıcı kararı 2027-01-01 ("muhakeme
+     * yeter"). Tam kayıt `degisken_kararlari.md` madde 11; tartışma `method.md` §7.5.
+     *
+     * DESTEKLEYİCİ GÖZLEM, TÜRETME DEĞİL (§10 kural 1): `oturum_mesaji`'nden ölçüldü — 23
+     * oturum-gün, tek öğrenci, test verisi. **En uzun oturum-gün tam 10** ve o akış sınır
+     * tarafından kesilmeden kendi kapanışıyla bitti; ayrıştırması temiz akış **7** mesaj +
+     * öğrencinin hatalı adımları **3**. Yani sınır bir GÜVENLİK VALFİ DEĞİL, en uzun meşru
+     * akışın üstüne üç hatalı adım payı bırakan DAR bir tavandır. Pilotta kesilme görülürse
+     * yükseltilmelidir.
+     *
+     * 2026-10-28 TAŞINMA HİKÂYESİ (ve aynı gün geri alınan kısmı): sabit önce
+     * {@see \App\Controller\WhatsAppWebhookController}'ın özel sabitiydi ve yalnızca webhook'un
+     * gelen mesaj yolunda kontrol ediliyordu; proaktif gönderim sayacı artırıyor ama kontrol
+     * etmiyordu. Sabit buraya taşındı — ama dispatcher kontrolü **aynı gün kaldırıldı**
+     * ("Proaktif mesaj günlük sınırdan muaf: oturumu BAŞLATAN mesaj, önceki oturumun sayacıyla
+     * engellenmemeli"). Bugün {@see \App\Command\DispatchScheduledMessagesCommand}
+     * {@see self::gunlukSiklikUygunMu()}'yu ÇAĞIRMAZ; sınırı yalnızca webhook uygular.
      */
     public const int GUNLUK_UST_SINIR = 10;
 

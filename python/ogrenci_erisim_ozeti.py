@@ -78,6 +78,21 @@ def ozet_hesapla(mat, sin, dem, bugun):
     Döner: {ogrenci_no: {'ilk_erisim', 'son_erisim', 'bu_hafta', 'gecen_hafta',
                          'onceki_hafta', 'kumulatif'}}.
     """
+    # SINAV GÜNLERİ BİLEREK ELENMİYOR (2026-12-31, kullanıcı kararı). Zamanlama
+    # modellerinde eleniyor (`oznitelik_olustur(..., sinav_gunlerini_haric_tut=True)`,
+    # İP-F/Z15) — burada ELENMEMELİ, çünkü iki hat farklı soru soruyor: zamanlama
+    # "mesajı ne zaman göndereyim" (sınav günü verisi kullanılamaz, o günlerde hiç
+    # mesaj gitmiyor), tetikleyiciler "öğrenci kopuyor mu" (sınav günü girişi GERÇEK
+    # bir etkileşim kanıtı).
+    #
+    # Elenseydi ölçüldü (`gerekce/sinav_gunu_tetikleyici.py` TABLO 3): 2.402 öğrencinin
+    # `son_erisim`'i NULL olur ve T1'in "hiç erişim yok" kümesine girerdi; 11.086
+    # öğrencininki geriye kayardı, 2.702'sinde >= 7 gün — tek başına T2 eşiğini geçirir.
+    # Yani sınav günü sisteme GİREN öğrenciye "hiç giriş yapmamışsınız" denirdi.
+    #
+    # KABUL EDİLEN BEDEL: T3 tetiklenmelerinin %14,2'si (ayrı öğrenci-hafta) sınav
+    # haftası şişmesinin yapaylığı — bkz. `DailyTriggerEvaluator::T3_DUSUS_ORANI`.
+    # BURAYA SÜZGEÇ EKLEMEYİN: T3'ü düzeltirken T1/T2'yi bozar.
     olaylar = pipeline.mat_sin_birlestir(mat, sin)[['ogrenci_no', 'islem_zamani']]
 
     bu_hafta_baslangic = bugun - pd.Timedelta(days=7)

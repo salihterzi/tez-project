@@ -1,4 +1,22 @@
 """
+ARŞİVLENDİ (2026-12-31) — `python/` ALTINDAN ÇIKARILDI, ÇALIŞTIRILAMAZ
+======================================================================
+Bu dosya artık `arsiv/` altında ve **koşturulamaz**: `python/mesaj_zamanlamasi_pipeline-v2.py`
+göreli yolla yüklendiği için import'u kırılmış durumda, ayrıca o modülün bu betiğin kullandığı
+modelleme yarısı (mixedlm/BLUP) aynı gün silinmiştir.
+
+NİÇİN ARŞİV, NİÇİN SİLME DEĞİL: üretimdeki `observed_time_window_*` değerlerini 2026-12-31'e
+kadar bu betik üretti; tezde yöntem karşılaştırması için ne yaptığının okunabilir olması
+gerekiyor. Ürettiği değerler `arsiv/`'in dışında da korunuyor: `saat_tahmini_gecmisi` tablosu
+ve `yedek_saat_20261230` yedeği.
+
+NİÇİN `python/` ALTINDAN ÇIKARILDI: adı üretimdeki `mesaj_zamanlamasi_dilim.py` ile yan yana
+duruyordu ve okuyan hangisinin canlı olduğunu ayırt edemiyordu — kullanıcı kararı:
+*"emekli olanları kaldırmalıyız, kafa karıştırıyor."*
+
+Aşağısı emekliye ayrılma notu ve özgün docblock'tur.
+=====================================================================
+
 EMEKLİYE AYRILDI (2026-12-30) — ÜRETİMDE ARTIK KULLANILMIYOR
 =============================================================
 Bu betiğin yerini `mesaj_zamanlamasi_dilim.py` (modal dilim + beş kademeli zincir) aldı ve

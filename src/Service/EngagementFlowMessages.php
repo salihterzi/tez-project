@@ -760,6 +760,64 @@ final class EngagementFlowMessages
      * HİZALI; kümülatif sayıya bağlanması mesaj başına etki ile dönem eğilimini tek mesajda
      * karıştırırdı. Çözüm bu yüzden ölçüyü değil METNİ düzeltmek oldu.
      */
+    /**
+     * Günlük Kontrol kanalının ÜÇÜNCÜ varyantı: SAPMA BİLDİRİMİ (2026-12-31, İP-E).
+     *
+     * Ayrı bir mesaj DEĞİL — o gün zaten gidecek olan Günlük Kontrol mesajının yerine geçer.
+     * Aynı gün, aynı saat, aynı buton; **ek mesaj yok, haftalık yük değişmiyor.**
+     *
+     * SEÇİMDE ÖNCELİKLİ: övgü/düz her gözlem gününde tekrarlanıyor, sapma dönem başına en
+     * fazla iki kez gidiyor ve zamana duyarlı.
+     *
+     * NE YAPIYOR: ezme değil, BİLDİRİM. Gözlemin başka bir dilimi işaret ettiğini söyler ve
+     * kararı öğrenciye bırakır. Beyan hiçbir koşulda bu mesaj yüzünden değişmez — yalnızca
+     * öğrenci yazarsa değişir.
+     *
+     * METİNDE ÜÇ ŞEY KASITLI:
+     *
+     * 1. **"son zamanlarda" YOK.** 2026-12-28'de `ovgu_v4`'te tam bu kaldırılmıştı: metin bir
+     *    EĞİLİM iddia ediyordu, veri tek bir olayı gösteriyordu. Burada veri gerçekten
+     *    kümülatif (>= `SORMA_MIN_BIRIM` birim) olduğu için "çoğunlukla" savunulabilir, ama
+     *    "son zamanlarda" yine bir ZAMAN eğilimi iddia ederdi; ölçtüğümüz dönem geneli.
+     * 2. **"bir şey yapmana gerek yok" cümlesi ŞART.** Soru bir kez soruluyor ve yanıt
+     *    vermemek geçerli bir cevap; söylenmezse öğrenci yanıt vermek zorunda hisseder.
+     *    Hansen ve Jespersen'in (2013) şeffaflık ölçütü bunu gerektirir.
+     * 3. **Yetenek talimatı burada TEKRARLANIYOR** — düz/övgü varyantındaki kalıcı notla
+     *    çakışmıyor, çünkü bu varyant o notun YERİNE geçiyor (aynı mesaj slotu). Talimatsız
+     *    bir sapma bildirimi, öğrenciye ne yapacağını söylemeden bilgi vermek olurdu.
+     *
+     * `{{1}}` ad · `{{2}}` gözlenen dilim · `{{3}}` beyan edilen dilim — ÜÇ parametre, düz ve
+     * övgü varyantında bir tane var. Meta onayında üçüne de örnek değer verilmesi gerekti.
+     */
+    public static function gunlukHatirlatmaSapma(string $ad, string $gozlenen, string $beyan, Persona $persona): string
+    {
+        $g = mb_strtolower($gozlenen, 'UTF-8');
+        $b = mb_strtolower($beyan, 'UTF-8');
+
+        return match ($persona) {
+            Persona::GencYakinlik => "Selam {$ad}, bugün çalışma günlerinden biri 🙂 Bir not: e-kampüs'e çoğunlukla {$g} saatlerinde giriyorsun, oysa mesajlarını {$b} için ayarlamıştık. İstersen güncelleyelim — Sabah, Öğleden sonra, Akşam ya da Gece yazman yeterli. Böyle kalsın dersen \"kalsın\" yazabilir ya da hiçbir şey yapmayabilirsin. Hazır olduğunda aşağıdaki butondan e-kampüs'e geçebilirsin.",
+            Persona::YetiskinYakinlik => "Merhaba {$ad}, bugün çalışma günlerinizden biri. Bir not: e-kampüs'e çoğunlukla {$g} saatlerinde giriyorsunuz, oysa mesajlarınızı {$b} için ayarlamıştık. İsterseniz güncelleyelim — Sabah, Öğleden sonra, Akşam ya da Gece yazmanız yeterli. Böyle kalsın derseniz \"kalsın\" yazabilir ya da hiçbir şey yapmayabilirsiniz. Hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz.",
+            Persona::IleriYasYakinlik => "Merhaba {$ad}, bugün çalışma günlerinizden biri. Bir not: e-kampüs'e çoğunlukla {$g} saatlerinde giriyorsunuz, oysa mesajlarınızı {$b} için ayarlamıştık. İsterseniz güncelleyelim — Sabah, Öğleden sonra, Akşam ya da Gece yazmanız yeterli. Böyle kalsın derseniz \"kalsın\" yazabilir ya da hiçbir şey yapmayabilirsiniz. Kendi hızınızda, hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz.",
+        };
+    }
+
+    /**
+     * Öğrenci "kalsın" yazdığında giden onay (2026-12-31, İP-E) — reaktif, şablon gerekmez.
+     *
+     * KISA VE KAPANIŞ NİTELİĞİNDE: öğrenci bir şey yapmamayı seçti, uzun bir açıklama onu
+     * ikna etmeye çalışmak gibi okunurdu. "Bir daha sormayacağım" demiyoruz çünkü dilimi
+     * değişirse tekrar sorulabilir ({@see \App\Enum\ZamanGuncellemeDurumu::Reddedildi}) —
+     * tutamayacağımız bir söz vermiyoruz.
+     */
+    public static function zamanDilimiKalsin(Persona $persona): string
+    {
+        return match ($persona) {
+            Persona::GencYakinlik => 'Tamam, olduğu gibi bırakıyorum 🙂 Fikrin değişirse bir vakit yazman yeterli.',
+            Persona::YetiskinYakinlik => 'Tamam, olduğu gibi bırakıyorum. Fikriniz değişirse bir vakit yazmanız yeterli.',
+            Persona::IleriYasYakinlik => 'Tamam, olduğu gibi bırakıyorum. Fikriniz değişirse bir vakit yazmanız yeterli.',
+        };
+    }
+
     public static function gunlukHatirlatmaOvgu(string $ad, Persona $persona): string
     {
         return match ($persona) {

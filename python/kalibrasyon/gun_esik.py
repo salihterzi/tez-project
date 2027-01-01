@@ -14,12 +14,52 @@ Yöntem:
      fonksiyonu olarak raporlanır. Hedef oran (0.7) ilk aşılan n, o fazın
      n_esik'i olarak önerilir.
 
-Bu dosya kalıcı değil -- sadece n_esik'in gerçek veride ne çıktığını görmek için.
+YÖNTEMİN ADI (tezde böyle anılacak)
+-----------------------------------
+**Ampirik alt-örnekleme ile top-N küme örtüşmesi** (empirical subsampling / resampling-based
+set overlap). Parametrik model ve dağılım varsayımı YOK.
+
+    Örtüşme(n) = ort_ö ( (1/R) Σ_r  |topN(S_ö,r^(n)) ∩ topN(S_ö^tam)| / N )
+    n*         = min { n : Örtüşme(n) >= τ },   τ = HEDEF_ORAN = 0,70
+
+S_ö,r^(n) = öğrencinin gözlemlerinden rastgele n tanesi (R = TEKRAR = 50), "gerçek" top-N
+veri-zengin öğrencinin (>= MIN_TRUE_N = 40 gözlem) TÜM verisinden, N = `top_n` = KISISEL_GUN_SAYISI.
+
+SEÇİM ÖLÇÜTÜ: **beyan edilmiş hedef oran τ = 0,70.** Küme örtüşmesi olduğu için ölçü
+Jaccard'ın pay kısmıdır (kesişim / N) — paydada birleşim değil sabit N vardır, çünkü iki küme de
+tam olarak N elemanlıdır.
+
+NE DEĞİL: hipotez testi değildir, p-değeri üretmez. λ = n/(n+w) BLUP formülü BİLEREK ödünç
+alınmadı: o formül SÜREKLİ bir hedef içindir, buradaki hedef KATEGORİK bir kümedir.
+
+NE ÜRETİR: `GUN_MIN_FAZ_GOZLEM_ESIGI` (= 10) — gün modelinde öğrencinin KENDİ günlerinin
+kullanılabilmesi için gereken asgari gözlem sayısı. `KISISEL_GUN_SAYISI`'nı ÜRETMEZ, onu
+GİRDİ olarak okur (`top_n`).
+
+İKİNCİ KULLANIMI: `TOPLAM_GUN_SAYISI = 7` kararının dayanağı. `top_n`'i 7 yaparak koşulduğunda
+bireysel verinin haftanın 4.-7. gününü sıralayamadığı görülmüştü — popülasyon taban çizgisini
+test edilen hiçbir n'de (35'e kadar) geçemedi.
+
+2026-12-31: "Bu dosya kalıcı değil" notu KALDIRILDI. Betik kategori B'deki canlı bir sabitin
+tek üreticisi; geçici statüde tutulması TODO madde 3'te zaten sorun olarak kayıtlıydı. Aynı
+tarihte `python/kalibrasyon/` altına taşındı ve bozuk `FAZ_TOP_N` atfı onarıldı.
 """
 
+import argparse
 import importlib.util
-import pathlib
 import warnings
+
+# KLASÖR DEĞİŞTİ (2026-12-31): bu betik `python/` kökünden `python/kalibrasyon/` altına
+# taşındı. `from db import ...` ve pipeline yüklemesi `python/` kökünü gerektirdiği için
+# yol burada açıkça kuruluyor — `_ortak.py`'nin yaptığının aynısı, ama bu betik onu
+# kullanmıyor (kendi bağımlılıkları farklı).
+import pathlib
+import sys
+
+PYTHON_KOKU = pathlib.Path(__file__).resolve().parent.parent
+if str(PYTHON_KOKU) not in sys.path:
+    sys.path.insert(0, str(PYTHON_KOKU))
+
 
 import numpy as np
 import pandas as pd
@@ -28,18 +68,22 @@ from db import get_engine
 
 warnings.filterwarnings('ignore')
 
-_pipeline_path = pathlib.Path(__file__).parent / "mesaj_zamanlamasi_pipeline-v2.py"
+_pipeline_path = PYTHON_KOKU / "mesaj_zamanlamasi_pipeline-v2.py"
 _spec = importlib.util.spec_from_file_location("mesaj_zamanlamasi_pipeline_v2", _pipeline_path)
 pipeline = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pipeline)
 
-_gun_path = pathlib.Path(__file__).parent / "mesaj_zamanlamasi_gun_hibrit.py"
+_gun_path = PYTHON_KOKU / "mesaj_zamanlamasi_gun_hibrit.py"
 _spec2 = importlib.util.spec_from_file_location("mesaj_zamanlamasi_gun_hibrit", _gun_path)
 gun_mod = importlib.util.module_from_spec(_spec2)
 _spec2.loader.exec_module(gun_mod)
 
 FAZLAR = pipeline.FAZLAR
-FAZ_TOP_N = gun_mod.FAZ_TOP_N
+# 2026-12-31 ONARIMI: gün modelinde `FAZ_TOP_N` → `KISISEL_GUN_SAYISI` olarak yeniden
+# adlandırılmıştı (o modülün docblock'u "eski FAZ_TOP_N" diyerek kaydediyor) ama bu betik
+# güncellenmemişti ve `AttributeError` ile düşüyordu. Bu betik `GUN_MIN_FAZ_GOZLEM_ESIGI`nin
+# TEK ÜRETİCİSİ olduğu için sabit, üreticisi koşmaz hâldeyken savunuluyordu.
+FAZ_TOP_N = gun_mod.KISISEL_GUN_SAYISI
 _top_n_gun = gun_mod._top_n_gun
 
 MIN_TRUE_N = 40      # "gerçek" top-N'i güvenilir saymak için gereken minimum toplam gözlem
@@ -52,9 +96,26 @@ rng = np.random.default_rng(42)
 
 
 def main():
+    ap = argparse.ArgumentParser(description="Gün modeli min-faz-gözlem eşiği")
+    ap.add_argument('--yil', type=int, default=2024)
+    ap.add_argument('--donem', type=int, default=2)
+    a = ap.parse_args()
+
+    takvim = pipeline.TAKVIM_KAYITLARI.get((a.yil, a.donem))
+    if takvim is None:
+        raise SystemExit(f"({a.yil}, {a.donem}) için TAKVIM_KAYITLARI'nda kayıt yok.")
+
     engine = get_engine()
-    mat, _, dem = pipeline.veriyi_yukle(engine, yil=2024, donem=2)
-    mat = pipeline.oznitelik_olustur(mat, pipeline.BAHAR_2024_TAKVIMI)
+    mat, sin, dem = pipeline.veriyi_yukle(engine, yil=a.yil, donem=a.donem)
+
+    # ÜRETİM SEMANTİĞİYLE HİZALANDI (2027-01-01, Z25). Bu betik 2026-12-31'e kadar
+    # YALNIZCA `materyal_erisim_log` kullanıyor ve sınav günü filtresi UYGULAMIYORDU; üretim
+    # ise 2026-12-30'dan beri sınav günlerini eliyor (İP-F/Z15) ve 2026-12-31'den beri
+    # `mat_sin_birlestir()` ile sınav olaylarını da sayıyor (sürüm 3). Yani eşik, üretimin
+    # saymadığı bir olay kümesinden türetiliyordu: "10 gözlem" iki tarafta AYNI ŞEYİ
+    # ifade etmiyordu. Eşiğin anlamlı olması için sayım tanımının birebir aynı olması şart.
+    olay = pipeline.mat_sin_birlestir(mat, sin)
+    mat = pipeline.oznitelik_olustur(olay, takvim, sinav_gunlerini_haric_tut=True)
 
     # Popülasyon havuzu (MIN_GOZLEM_ESIGI'yi geçen öğrenciler) -- gun_hibrit.py'deki
     # fallback ile aynı tanım.

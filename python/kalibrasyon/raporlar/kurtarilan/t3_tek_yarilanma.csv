@@ -1,0 +1,19 @@
+tablo,yapi,anahtar,sutun,deger
+TABLO 1,tek,oran=0.50,tetiklenen_ogrenci_gunu,5655
+TABLO 1,tek,oran=0.50,tetiklenen_gun_orani,0.18761197000862584
+TABLO 1,tek,oran=0.50,en_az_bir_kez_ogrenci_orani,0.974937343358396
+TABLO 1,tek,oran=0.50,ileri_isabet,0.15809018567639258
+TABLO 1,tek,oran=0.50,kaldirac,2.0063807901717157
+TABLO 1,tek,oran=0.50,duyarlilik,0.37642105263157893
+TABLO 1,iki_ardisik,oran=0.50,tetiklenen_ogrenci_gunu,403
+TABLO 1,iki_ardisik,oran=0.50,tetiklenen_gun_orani,0.013370048437396325
+TABLO 1,iki_ardisik,oran=0.50,en_az_bir_kez_ogrenci_orani,0.42105263157894735
+TABLO 1,iki_ardisik,oran=0.50,ileri_isabet,0.21836228287841192
+TABLO 1,iki_ardisik,oran=0.50,kaldirac,2.7713161812720384
+TABLO 1,iki_ardisik,oran=0.50,duyarlilik,0.03705263157894737
+TABLO 3,,öğrenci × gün hücresi (ham),ogrenci_gunu,47880
+TABLO 3,,geçmişi tam (21 gün) + ileri penceresi tam (sağ-sansür),ogrenci_gunu,37107
+TABLO 3,,guard'dan geçen (gecenHafta > 0 VE oncekiHafta > 0),ogrenci_gunu,30142
+TABLO 3,,guard'dan geçip sonraki 7 günde sessizleşen,ogrenci_gunu,2375
+META,,taban_oran,ileri_7_gun_sessizlik,0.07879370977373765
+META,,donem,yil_donem,2024/2

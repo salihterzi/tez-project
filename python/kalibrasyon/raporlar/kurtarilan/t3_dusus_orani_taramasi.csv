@@ -1,0 +1,51 @@
+tablo,yapi,anahtar,sutun,deger
+TABLO 1,tek,oran=0.40,tetiklenen_ogrenci_gunu,4641
+TABLO 1,tek,oran=0.40,tetiklenen_gun_orani,0.15397120297259637
+TABLO 1,tek,oran=0.40,en_az_bir_kez_ogrenci_orani,0.9649122807017544
+TABLO 1,tek,oran=0.40,ileri_isabet,0.1870286576168929
+TABLO 1,tek,oran=0.40,kaldirac,2.3736495991108995
+TABLO 1,tek,oran=0.40,duyarlilik,0.36547368421052634
+TABLO 1,tek,oran=0.50,tetiklenen_ogrenci_gunu,5655
+TABLO 1,tek,oran=0.50,tetiklenen_gun_orani,0.18761197000862584
+TABLO 1,tek,oran=0.50,en_az_bir_kez_ogrenci_orani,0.974937343358396
+TABLO 1,tek,oran=0.50,ileri_isabet,0.15809018567639258
+TABLO 1,tek,oran=0.50,kaldirac,2.0063807901717157
+TABLO 1,tek,oran=0.50,duyarlilik,0.37642105263157893
+TABLO 1,tek,oran=0.60,tetiklenen_ogrenci_gunu,8297
+TABLO 1,tek,oran=0.60,tetiklenen_gun_orani,0.2752637515758742
+TABLO 1,tek,oran=0.60,en_az_bir_kez_ogrenci_orani,0.9774436090225563
+TABLO 1,tek,oran=0.60,ileri_isabet,0.13619380498975533
+TABLO 1,tek,oran=0.60,kaldirac,1.728485755789981
+TABLO 1,tek,oran=0.60,duyarlilik,0.47578947368421054
+TABLO 1,iki_ardisik,oran=0.40,tetiklenen_ogrenci_gunu,288
+TABLO 1,iki_ardisik,oran=0.40,tetiklenen_gun_orani,0.009554774069404817
+TABLO 1,iki_ardisik,oran=0.40,en_az_bir_kez_ogrenci_orani,0.3082706766917293
+TABLO 1,iki_ardisik,oran=0.40,ileri_isabet,0.3055555555555556
+TABLO 1,iki_ardisik,oran=0.40,kaldirac,3.877918128654971
+TABLO 1,iki_ardisik,oran=0.40,duyarlilik,0.03705263157894737
+TABLO 1,iki_ardisik,oran=0.50,tetiklenen_ogrenci_gunu,403
+TABLO 1,iki_ardisik,oran=0.50,tetiklenen_gun_orani,0.013370048437396325
+TABLO 1,iki_ardisik,oran=0.50,en_az_bir_kez_ogrenci_orani,0.42105263157894735
+TABLO 1,iki_ardisik,oran=0.50,ileri_isabet,0.21836228287841192
+TABLO 1,iki_ardisik,oran=0.50,kaldirac,2.7713161812720384
+TABLO 1,iki_ardisik,oran=0.50,duyarlilik,0.03705263157894737
+TABLO 1,iki_ardisik,oran=0.60,tetiklenen_ogrenci_gunu,1180
+TABLO 1,iki_ardisik,oran=0.60,tetiklenen_gun_orani,0.03914803264547807
+TABLO 1,iki_ardisik,oran=0.60,en_az_bir_kez_ogrenci_orani,0.7894736842105263
+TABLO 1,iki_ardisik,oran=0.60,ileri_isabet,0.19406779661016949
+TABLO 1,iki_ardisik,oran=0.60,kaldirac,2.46298590544157
+TABLO 1,iki_ardisik,oran=0.60,duyarlilik,0.09642105263157895
+TABLO 2,tek,"0,40 → 0,50",karari_degisen_ogrenci_gunu,1014
+TABLO 2,tek,"0,40 → 0,50",birlesime_gore_pay,0.1793103448275862
+TABLO 2,tek,"0,50 → 0,60",karari_degisen_ogrenci_gunu,2642
+TABLO 2,tek,"0,50 → 0,60",birlesime_gore_pay,0.31842834759551647
+TABLO 2,iki_ardisik,"0,40 → 0,50",karari_degisen_ogrenci_gunu,115
+TABLO 2,iki_ardisik,"0,40 → 0,50",birlesime_gore_pay,0.2853598014888337
+TABLO 2,iki_ardisik,"0,50 → 0,60",karari_degisen_ogrenci_gunu,777
+TABLO 2,iki_ardisik,"0,50 → 0,60",birlesime_gore_pay,0.6584745762711864
+TABLO 3,,öğrenci × gün hücresi (ham),ogrenci_gunu,47880
+TABLO 3,,geçmişi tam (21 gün) + ileri penceresi tam (sağ-sansür),ogrenci_gunu,37107
+TABLO 3,,guard'dan geçen (gecenHafta > 0 VE oncekiHafta > 0),ogrenci_gunu,30142
+TABLO 3,,guard'dan geçip sonraki 7 günde sessizleşen,ogrenci_gunu,2375
+META,,taban_oran,ileri_7_gun_sessizlik,0.07879370977373765
+META,,donem,yil_donem,2024/2

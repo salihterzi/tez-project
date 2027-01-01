@@ -22,7 +22,10 @@ use App\Repository\TermPhaseRepository;
  *   {@see self::T3_DUSUS_ORANI}).
  * - T4: yalnızca 4./8./12. hafta kontrol noktalarında ve yalnızca kohort referansı bilgi
  *   taşıyorsa ({@see self::T4_MIN_ANLAMLI_ESIK}), kümülatif erişim (dönem başından bugüne)
- *   kohort medyanının %70'inin altındaysa.
+ *   kohort medyanının **yarısının** altındaysa ({@see self::T4_KOHORT_ORANI} = 0,50,
+ *   2026-12-29'da 0,70'ten düşürüldü). **Kohort = öğrencinin KENDİ BÖLÜMÜ** (2026-12-31,
+ *   kullanıcı kararı; öncesinde havuzun tamamıydı) — bkz.
+ *   {@see self::kohortMedyanlariniHesapla()}.
  *
  * Veri kaynağı: `ogrenci_erisim_ozeti` — `materyal_erisim_log`/`sinav_sonucu`'ndan Python
  * tarafında TÜRETİLMİŞ hafif bir özet tablosu (bkz. {@see \App\Entity\OgrenciErisimOzeti}'nin
@@ -90,14 +93,14 @@ class DailyTriggerEvaluator
 
     /** T2: normal fazda, son erişimden bu yana eşik (gün). 2026-10-22 kullanıcı kararı:
      * "bir hafta" — 2024/2 geçmiş dönem verisiyle yapılan F1-optimum kalibrasyonu (bkz.
-     * python/t2_esik_kalibrasyonu.py) 30 gün civarını işaret etmişti, ama bu, daha
+     * python/kalibrasyon/t2_esik.py) 30 gün civarını işaret etmişti, ama bu, daha
      * kademeli/temkinli bir ilk adım olarak tercih edildi. */
     private const int T2_THRESHOLD_DAYS_NORMAL = 7;
 
     /**
      * T2: sınav öncesi fazda eşik. 2026-10-22 kullanıcı kararı: ŞİMDİLİK Normal ile AYNI
      * değer kullanılıyor — kalibrasyon betiği bu fazlarda recall'un veri setinin takvim
-     * yapısı yüzünden doyuma uğradığını gösterdi (bkz. python/t2_esik_kalibrasyonu.py modül
+     * yapısı yüzünden doyuma uğradığını gösterdi (bkz. python/kalibrasyon/t2_esik.py modül
      * docstring'i), yani ayrı bir sınav-öncesi değerini şu an için ayrıca gerekçelendirecek
      * veri yok. Faz ayrımının kendisi (sinavOncesiMi() kontrolü) BİLEREK kaldırılmadı — iki
      * sabit birbirinden bağımsız kalmaya devam ediyor, ileride ayrışabilir.
@@ -115,18 +118,39 @@ class DailyTriggerEvaluator
      * kez yanlış alarm üretiyordu; gerçekten düşen bir öğrenci (12·5·2·1) de iki kez. İki
      * ardışık yarılanma şartı salınımı filtreler, çünkü salınımda ikinci hafta YÜKSELİR.
      *
-     * ÖLÇÜM (2024-2025 bahar, 2025-03-03 → 2025-05-25 penceresi, 48.786 öğrenci):
+     * ÖLÇÜM (2024-2025 bahar, 2025-03-03 → 2025-05-25 penceresi — dönem başı + 21 gün,
+     * çünkü T3 üç haftalık geçmiş ister — 49.440 öğrenci):
      *
      *                            tetiklenen gün | en az bir kez tetiklenen öğrenci | kaldıraç
-     *   eski (tek yarılanma)            %55,4   |            %95,1                 |  1,37×
-     *   yeni (iki ardışık)              %12,1   |            %41,7                 |  1,71×
+     *   eski (tek yarılanma)            %51,9   |            %65,1                 |  1,44×
+     *   yeni (iki ardışık)              %13,0   |            %41,0                 |  1,60×
      *
-     * Kaldıraç = tetiklenme sonrası 7 gün sessiz kalma olasılığının taban orana bölümü;
-     * yani yeni kural hem 4,5 kat az tetikleniyor hem daha isabetli. Denenen iki alternatif
-     * daha KÖTÜ çıktı: "kendi haftalık ortalamasının altı" tetiklenmeyi %68'e çıkarıp
-     * kaldıracı 1,22'ye düşürdü (ortalamanın altında kalmak tanım gereği haftaların
-     * yarısında olur); "koşul 7 gün üst üste" gün oranını düşürdü ama öğrenci oranını
-     * %89,8'de bıraktı.
+     * ÜRETİCİ VE TAM ÇAĞRI (2027-01-01'de doğrulandı):
+     *
+     *   python kalibrasyon/t3_dusus_orani.py --yil 2024 --donem 2 \
+     *       --pencere-basi 2025-03-03 --pencere-sonu 2025-05-25
+     *
+     * PENCERE BAYRAKLARI OLMADAN SAYILAR TUTMAZ: betik öntanımlı olarak ham veri aralığının
+     * tamamını (2025-02-03 → 2025-06-28, 146 gün) kullanır ve %15,2 / %53,5 / 1,50× verir.
+     *
+     * SAYILAR 2027-01-01'DE DÜZELTİLDİ. Önceki hâli %55,4 / %95,1 / 1,37× ve
+     * %12,1 / %41,7 / 1,71× idi ve üretici betik geri geldiğinde YENİDEN ÜRETİLEMEDİ — betiğin
+     * kendi doğrulama kontrolü düştü. Pencere kırpması farkın çoğunu kapattı (iki ardışık
+     * öğrenci payı %41,0 ↔ beyan edilen %41,7) ama tek yarılanmanın öğrenci payı hâlâ 30 puan
+     * uzak; öğrenci sayısı da 654 fazla (49.440 ↔ 48.786), yani popülasyonda belgelenmemiş bir
+     * süzgeç farkı var. Koşulabilir bir üretici varken yeniden üretilemeyen sayıları korumak
+     * `/olcum` kuralına aykırı olduğu için betiğin çıktısı esas alındı.
+     *
+     * İDDİA DEĞİŞMEDİ: iki ardışık kural hâlâ tek kuralın dörtte biri kadar tetikleniyor
+     * (%13,0 ↔ %51,9) ve kaldıracı daha yüksek (1,60× ↔ 1,44×).
+     *
+     * Kaldıraç = tetiklenme sonrası 7 gün sessiz kalma olasılığının taban orana bölümü.
+     *
+     * REDDEDİLEN İKİ ALTERNATİFİN ÜRETİCİSİ YOK (açık borç, `method.md` §7.9): "kendi haftalık
+     * ortalamasının altı" tetiklenmeyi %68'e çıkarıp kaldıracı 1,22'ye düşürmüş, "koşul 7 gün
+     * üst üste" öğrenci oranını %89,8'de bırakmıştı. `t3_dusus_orani.py`'nin `YAPILAR` listesi
+     * yalnızca `tek` ve `iki_ardisik` içeriyor; bu iki sayı HİÇBİR betikten üretilemiyor ve
+     * tezde kullanılacaksa önce üretici yazılmalı.
      *
      * KAPSAM BOŞLUĞU YOK: tamamen duran öğrenci T3'ün değil T2'nin işi (ve T2 daha yüksek
      * öncelikli). Bir hafta düşüp toparlanan öğrenci ise zaten mesaj gerekmeyen gruptur —
@@ -134,6 +158,32 @@ class DailyTriggerEvaluator
      *
      * BEDELİ: iki karşılaştırma üç haftalık geçmiş gerektirdiği için T3, dönemin ilk ~3
      * haftasında hiç tetiklenemez. T3 bir EĞİLİM tetikleyicisi olduğundan bu kabul edildi.
+     *
+     * İKİNCİ BEDEL — SINAV GÜNÜ ŞİŞMESİ, KABUL EDİLMİŞ (2026-12-31, kullanıcı kararı).
+     * Haftalık sayımlar `ogrenci_erisim_ozeti`'nden geliyor ve orada sınav günleri HARİÇ
+     * TUTULMUYOR (zamanlama modellerinde tutuluyor — İP-F/Z15). Sınav günleri dönemin
+     * %13,9'u ama İÇİNDE BULUNDUKLARI 7 günlük pencerenin **%30,4 ve %31,2'si**; bu şişme
+     * komşu pencerelerde yapay yarılanma üretiyor. Ölçüldü (`gerekce/sinav_gunu_tetikleyici.py`,
+     * üretim semantiğiyle — her gün değerlendirme, kayan pencereler):
+     *
+     *   T3 tetiklenmesi          | sınav günleri DÂHİL | HARİÇ   | fark
+     *   öğrenci-GÜN              |       116.824       | 103.766 | %-11,2
+     *   ayrı öğrenci-HAFTA       |        53.333       |  45.782 | %-14,2
+     *
+     * Kaybolan tetiklenmelerin **%100'ü** `gecen_hafta` (%49,0) ya da `onceki_hafta`
+     * (%51,0) penceresinde sınav günü taşıyordu — yani kayıp dönem geneline yayılmıyor,
+     * tam olarak sınav günlerinin düştüğü yerde yoğunlaşıyor.
+     *
+     * NİÇİN YİNE DE ELENMEDİ: eleme `ogrenci_erisim_ozeti`'nde yapılırdı ve o tablo T1/T2
+     * tarafından da okunuyor. Elenseydi 2.402 öğrencinin `son_erisim`'i NULL olur (T1'in
+     * "hiç erişim yok" kümesine girerlerdi) ve 11.086 öğrencininki geriye kayardı
+     * (2.702'sinde kayma >= 7 gün, yani tek başına T2 eşiğini geçirirdi). Sınav günü sisteme
+     * GİREN öğrenciye "hiç giriş yapmamışsınız" demek olgusal olarak yanlış olurdu. Yalnızca
+     * T3 için ayrı üç sütun açmak da reddedildi: aynı tabloda iki semantik taşımanın
+     * karmaşıklığı, %14,2'lik kazancı karşılamıyor (kullanıcı kararı).
+     *
+     * TEZDE RAPORLANACAK: "T3 tetiklenmelerinin yaklaşık %14'ü sınav haftası sıçramasının
+     * komşuluğunda oluşan yapay yarılanmalardır."
      */
     private const float T3_DUSUS_ORANI = 0.5;
 
@@ -146,7 +196,7 @@ class DailyTriggerEvaluator
      * 2026-12-29 (kullanıcı kararı): **0,70 → 0,50.** Oran artık taranmış bir eğri
      * üzerinde BEYAN EDİLMİŞ bir işletim noktasıdır (kategori I → C); öncesinde izi
      * sürülemiyordu (`Donem_Mesaj_Takvimi_ve_Sablonlari.docx`'ten devralınmış görünüyor).
-     * Üretici betik: `python/betikler/t4_kohort_orani.py`.
+     * Üretici betik: `python/kalibrasyon/t4_kohort_orani.py`.
      *
      * ÖLÇÜM (2024/2 = Şubat-Haziran 2025, 53.431 öğrenci, 12. hafta kontrol noktası —
      * 4. ve 8. hafta ön koşulu sağlamadığı için SESSİZ, bkz. {@see self::T4_MIN_ANLAMLI_ESIK}).
@@ -185,9 +235,15 @@ class DailyTriggerEvaluator
      *
      * SINIRLILIKLAR (tezde raporlanmalı):
      * - Tek dönemin TEK kontrol noktasından ölçüldü; 4. ve 8. hafta sessizdi.
-     * - Kohort medyanı popülasyonu AÇIK SORU: üretim sıfır erişimlileri DÂHİL ediyor
-     *   (aşağıda, `?? 0`) ve medyan 16 çıkıyor; yalnızca >= 1 erişimlilerde 20. Eşik
-     *   buna göre 8,0 ya da 10,0 olur.
+     * - Kohort medyanı popülasyonu: sıfır erişimliler DÂHİL ({@see self::kohortMedyanlariniHesapla()},
+     *   `?? 0`) — bu tanımla havuz medyanı 12. haftada 16, yalnızca >= 1 erişimlilerde 20
+     *   olurdu (eşik 8,0'a karşı 10,0). Tanım DEĞİŞMEDİ; dâhil etme kararı sürüyor.
+     * - **ÖLÇÜM HAVUZ MEDYANIYLA YAPILDI, KOHORT ARTIK BÖLÜM** (2026-12-31): yukarıdaki
+     *   tarama tek bir 53.431 kişilik medyan üzerinden koşuldu; üretim artık bölüm başına
+     *   medyan hesaplıyor. Oranın kendisi (0,50) ölçeksiz olduğu için taşınıyor, ama
+     *   "tetiklenen pay / kaldıraç" sütunları bölüm kohortunda birebir geçerli DEĞİL —
+     *   bölüm medyanları havuz medyanından farklı çıkabilir. Bölüm bilgisi dolu bir dönem
+     *   verisi gelince tarama bölüm bazında YENİDEN koşulmalı.
      * - Şubat-Haziran 2026 verisi gelince aynı betikle YENİDEN koşulmalı.
      */
     private const float T4_KOHORT_ORANI = 0.5;
@@ -228,6 +284,12 @@ class DailyTriggerEvaluator
      */
     private const float T4_MIN_ANLAMLI_ESIK = 1.0;
 
+    /**
+     * `bolum_kodu` boş olan öğrencilerin kohort anahtarı. Boş dizgi DEĞİL: gerçek bir bölüm
+     * kodu asla bu değere eşit olmamalı, yoksa iki kova sessizce birleşir.
+     */
+    private const string BOLUMU_BILINMEYEN = '__bolum_yok__';
+
     public function __construct(
         private readonly OgrenciRepository $ogrenciRepository,
         private readonly StudentProfileRepository $studentProfileRepository,
@@ -252,23 +314,18 @@ class DailyTriggerEvaluator
         $sonDinleyenByStudent = $this->studentProfileRepository->findSonDinleyenMesajByStudent($ogrenciNolar);
         $ilkGidenByStudent = $this->studentProfileRepository->findIlkGidenMesajByStudent($ogrenciNolar);
         $erisimOzetleri = $this->erisimOzetiRepository->findByStudentIds($ogrenciNolar);
+        $bolumKoduByOgrenci = $this->ogrenciRepository->findBolumKoduByOgrenciNo();
 
         $termGunSayisi = $today < $termBaslangici ? 0 : $termBaslangici->diff($today)->days;
         $mevcutHafta = intdiv($termGunSayisi, 7) + 1;
         $kontrolNoktasindaMi = in_array($mevcutHafta, self::T4_KONTROL_NOKTALARI_HAFTA, true);
 
-        $kohortMedyani = 0.0;
-        if ($kontrolNoktasindaMi) {
-            $kumulatifDegerler = array_map(
-                static fn (int $no): int => $erisimOzetleri[$no]['donemKumulatifErisimSayisi'] ?? 0,
-                $ogrenciNolar,
-            );
-            $kohortMedyani = $this->medyanHesapla($kumulatifDegerler);
-        }
-
-        // Kontrol noktasında olmak yetmez; kohort referansı bilgi taşımalı.
-        // Bkz. {@see self::T4_MIN_ANLAMLI_ESIK} docblock'u.
-        $kohortReferansiAnlamliMi = $kohortMedyani * self::T4_KOHORT_ORANI > self::T4_MIN_ANLAMLI_ESIK;
+        // KOHORT BÖLÜM BAZINDA (2026-12-31, kullanıcı kararı) — bkz.
+        // {@see self::kohortMedyanlariniHesapla()}. Kontrol noktasında değilsek hiç
+        // hesaplanmıyor: 53 bin değerin gruplanması boşa iş olurdu.
+        $kohortMedyaniByBolum = $kontrolNoktasindaMi
+            ? $this->kohortMedyanlariniHesapla($ogrenciNolar, $erisimOzetleri, $bolumKoduByOgrenci)
+            : [];
 
         $aktifFaz = $this->termPhaseRepository->findActivePhase(self::TERM_ID, $today);
         $sinavGunuMu = Phase::SinavGunu === $aktifFaz;
@@ -327,6 +384,13 @@ class DailyTriggerEvaluator
             $gecenHafta = $ozet['gecenHaftaErisimSayisi'] ?? 0;
             $oncekiHafta = $ozet['oncekiHaftaErisimSayisi'] ?? 0;
 
+            // T4'ün kohort referansı ÖĞRENCİ BAŞINA değişir (kohort = kendi bölümü).
+            // Kontrol noktasında olmak yetmez, referans BİLGİ TAŞIMALI; bkz.
+            // {@see self::T4_MIN_ANLAMLI_ESIK} docblock'u. Bölümü haritada yoksa medyan 0
+            // kalır ve ön koşul zaten sağlanmaz — T4 o öğrenci için sessizdir.
+            $kohortMedyani = $kohortMedyaniByBolum[$bolumKoduByOgrenci[$ogrenciNo] ?? self::BOLUMU_BILINMEYEN] ?? 0.0;
+            $kohortReferansiAnlamliMi = $kohortMedyani * self::T4_KOHORT_ORANI > self::T4_MIN_ANLAMLI_ESIK;
+
             $trigger = $sinavGunuMu ? null : match (true) {
                 $termYeterinceEski && null === $sonErisim => EngagementTrigger::T1,
                 null !== $gecenGun && $gecenGun >= $t2Esigi => EngagementTrigger::T2,
@@ -361,6 +425,53 @@ class DailyTriggerEvaluator
     /**
      * @param int[] $degerler
      */
+    /**
+     * Bölüm kodu → kohort medyanı. T4'ün karşılaştırma kohortu, öğrencinin KENDİ BÖLÜMÜDÜR
+     * (2026-12-31, kullanıcı kararı); öncesinde havuzun tamamı tek kohort sayılıyordu
+     * (`SELECT ogrenci_no FROM ogrenci`, süzgeçsiz).
+     *
+     * NİÇİN BÖLÜM: T4'ün işi norm karşılaştırmasıdır (Münscher, Vetter ve Scheuerle, 2016 —
+     * sosyal referans noktası) ve "diğer öğrenciler" ifadesinin öğrenci için ANLAMLI olması
+     * gerekir. Program yükü, materyal hacmi ve sınav takvimi bölümden bölüme değişirken
+     * havuz medyanı farklı programları aynı çizgide ölçüyordu.
+     *
+     * BEDELİ — ÖRNEKLEM HACMİ, BEYAN EDİLMİŞ RİSK. Bölüm kohortu küçüldükçe medyan örneklem
+     * gürültüsünden savrulur: `python/gerekce/kohort_n_esik.py` TABLO 1 (gerçek dağılımdan, yerine
+     * koymadan, 4000 tekrar) n = 20'de medyanın %95 aralığını 8-73, tam popülasyon eşiğine
+     * göre KARAR UYUŞMAZLIĞINI ortalama %6,6 (en kötü %16,6) ölçtü; n = 200'de %2,3, n = 1000'de
+     * %1,0. Üretim bölüm listesi dolduğunda n'in binler mertebesinde olması bekleniyor —
+     * kullanıcı kararı bu beklentiye dayanır. **Pilotta n küçük kalırsa uyuşmazlık tezde
+     * raporlanmalıdır**; T4 metni ("diğer öğrencilere kıyasla daha az etkileşimde") kohortun
+     * hangi küme olduğunu söylemediği için metin iki tasarımda da olgusal olarak doğrudur.
+     *
+     * BÖLÜMÜ BOŞ OLANLAR AYRI BİR KOHORTTUR ({@see self::BOLUMU_BILINMEYEN}), süzülmez:
+     * tarihsel erişim havuzu anonim geldi ve 53.431 satırın 53.331'inde `bolum_kodu` boş.
+     * Süzülseydi T4 o öğrenciler için sessizce kapanırdı — yani bugünkü üretim davranışı
+     * tamamen yok olurdu. Gruplanmaları, bölüm bilgisi gelene kadar eski (havuz) davranışını
+     * korur. Bölüm kolonu dolduğunda bu kova kendiliğinden boşalır.
+     *
+     * @param int[]                                           $ogrenciNolar
+     * @param array<int, array{donemKumulatifErisimSayisi?: int}> $erisimOzetleri
+     * @param array<int, string|null>                         $bolumKoduByOgrenci
+     *
+     * @return array<string, float>
+     */
+    private function kohortMedyanlariniHesapla(
+        array $ogrenciNolar,
+        array $erisimOzetleri,
+        array $bolumKoduByOgrenci,
+    ): array {
+        $degerlerByBolum = [];
+        foreach ($ogrenciNolar as $ogrenciNo) {
+            $bolum = $bolumKoduByOgrenci[$ogrenciNo] ?? self::BOLUMU_BILINMEYEN;
+            // SIFIR ERİŞİMLİLER DÂHİL (`?? 0`): `T4_KOHORT_ORANI` ölçümü bu tanımla yapıldı,
+            // tanım değişirse eşik de kayar. Bkz. o sabitin SINIRLILIKLAR notu.
+            $degerlerByBolum[$bolum][] = $erisimOzetleri[$ogrenciNo]['donemKumulatifErisimSayisi'] ?? 0;
+        }
+
+        return array_map($this->medyanHesapla(...), $degerlerByBolum);
+    }
+
     private function medyanHesapla(array $degerler): float
     {
         if ([] === $degerler) {

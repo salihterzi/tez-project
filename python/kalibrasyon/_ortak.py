@@ -33,6 +33,70 @@ _spec.loader.exec_module(pipeline)
 
 VAR_DIZINI = PYTHON_KOKU / "var"
 
+
+def tez_metni_yaz(betik_dosyasi: str, dosya_adi: str, baslik: str,
+                  paragraflar: list[str], *, bas: bool = True) -> pathlib.Path:
+    """Betiğin ÖLÇTÜĞÜ sayılardan üretilmiş tez paragraflarını hem ekrana basar hem
+    `raporlar/<dosya_adi>.md` olarak yazar (2027-01-01, kullanıcı isteği:
+    *"betik çalıştığında sonucu cümleye de dökebilir miyiz"*).
+
+    NİÇİN BETİK ÜRETİYOR, ELLE YAZILMIYOR: bu projede elle taşınan sayı dört kez kaynağından
+    saptı (CLAUDE.md; ayrıca 2026-12-31'de sınav günü payı iki farklı kümeden iki farklı sayı
+    olarak dolaşıma girdi). Cümle, ölçümün yanında değil ÖLÇÜMDEN üretilirse sapamaz —
+    betik yeniden koşulduğunda cümle de kendiliğinden güncellenir.
+
+    `paragraflar` f-string ile kurulmalı, yani sayılar çağıranın kendi değişkenlerinden
+    gelmeli. Sabit metin gömülürse bu yardımcının bütün anlamı kalkar.
+
+    ÜSLUP: tez metni TDK + APA-7 esaslıdır (CLAUDE.md) ve "dürtme/nudge" ASLA kullanılmaz;
+    "yönlendirme mesajı" kullanılır. Paragraflar üçüncü tekil ve edilgen kurulur.
+    """
+    d = rapor_dizini(betik_dosyasi)
+    yol = d / f"{dosya_adi}.md"
+    betik = pathlib.Path(betik_dosyasi).name
+    govde = (
+        f"# {baslik}\n\n"
+        f"> **Bu dosya ELLE YAZILMADI.** `{betik}` koşulduğunda ölçtüğü sayılardan üretilir;\n"
+        f"> betik yeniden koşulunca bu metin de güncellenir. Elle düzenlenmemelidir —\n"
+        f"> düzeltme gerekiyorsa betikteki paragraf şablonu düzeltilmelidir.\n>\n"
+        f"> Üretim tarihi: {dt.date.today().isoformat()} · Üretici: `{betik}`\n\n"
+        + "\n\n".join(paragraflar) + "\n"
+    )
+    yol.write_text(govde, encoding="utf-8")
+
+    if bas:
+        print("\n" + "=" * 78)
+        print("TEZE YAZILACAK METİN (bu betiğin ölçtüğü sayılardan üretildi)")
+        print("=" * 78)
+        for par in paragraflar:
+            print()
+            for satir in par.split("\n"):
+                print("  " + satir)
+        print(f"\n  Dosya: {yol}")
+    return yol
+
+
+def rapor_dizini(betik_dosyasi: str) -> pathlib.Path:
+    """Betiğin KENDİ klasöründeki `raporlar/` dizini — yoksa oluşturur.
+
+    2026-12-31, kullanıcı kararı: *"kalibrasyon ve gerekçe raporları da kendi klasörlerinde
+    olmalı."* Önceden hepsi `python/var/` altına yığılıyordu; orası cron loglarını, ölçüm
+    hattı çıktılarını ve simülasyon JSON'unu da tutuyor, yani hangi dosyanın hangi betikten
+    çıktığı dizinden okunamıyordu.
+
+    YOL BETİĞİN KENDİSİNDEN TÜRETİLİR (`__file__` geçilir), sabit yazılmaz: betik bir klasörden
+    diğerine taşındığında (bu projede iki kez oldu — `kohort_n_esik.py` kalibrasyon → gerekçe)
+    çıktı dizini kendiliğinden onunla gider. Elle yazılmış yol sapardı.
+
+    `python/var/`'ın AKSİNE bu dizinler **gitignore'da DEĞİLDİR.** Gerekçe: dosyalar küçük
+    (hepsi < 7 KB) ve tezde geçecek tabloları taşıyor; dahası `t4_*.csv`, üreticisi KAYBOLMUŞ
+    bir betiğin tek kalan çıktısıdır (`method.md` §7.2). Bu projede izlenmeyen dosyalar
+    kayboluyor (CLAUDE.md).
+    """
+    d = pathlib.Path(betik_dosyasi).resolve().parent / "raporlar"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
 # Dönem RESMÎ başlangıç tarihleri. Hafta numaralandırması buradan sayılır, verinin ilk
 # satırından DEĞİL — 2024/2'de veri 2025-02-03'te başlıyor ama resmî ders başlangıcı
 # 2025-02-10 (reports/method.md §2.2: "resmî ders başlangıcı 2025-02-10'a göre hafta
@@ -140,10 +204,17 @@ def prefix_toplam(sayac):
     return kum
 
 
-def vir(x, basamak=1):
-    """Ondalık ayracı virgül (TDK). Tezde geçecek tabloların tamamı böyle."""
+def vir(x, basamak=1, binlik=False):
+    """Ondalık ayracı virgül (TDK). Tezde geçecek tabloların tamamı böyle.
+
+    `binlik=True` ayrıca binlik ayracı olarak NOKTA koyar (TDK: 505.223) — varsayılan
+    `False`, çünkü tablo sütunlarında ayraç hizayı bozuyor ve mevcut tabloların tamamı
+    ayraçsız biçime göre yazıldı. Tez DÜZYAZISINDA `True` kullanılır (2027-01-01).
+    """
     if x is None or (isinstance(x, float) and np.isnan(x)):
         return "—"
+    if binlik:
+        return f"{x:,.{basamak}f}".replace(",", "\x00").replace(".", ",").replace("\x00", ".")
     return f"{x:.{basamak}f}".replace(".", ",")
 
 

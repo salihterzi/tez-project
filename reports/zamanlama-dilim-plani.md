@@ -1,12 +1,12 @@
 # Zamanlama Katmanı: Dilim Tasarımı ve Uygulama Planı
 
-Tarih: 2026-12-29 · Kaynak: çalışan kod + `python/betikler/dilim_esigi.py` ölçümleri + 2024/2 verisi
+Tarih: 2026-12-29 · Kaynak: çalışan kod + `python/kalibrasyon/dilim_esigi.py` ölçümleri + 2024/2 verisi
 
 Mesaj **saatinin** nasıl belirlendiğine dair tasarım değişikliği önerisi. Gün seçimi
 (`observed_days`, Günlük Kontrol kanalı) bu belgenin konusu **değildir** ve değişmiyor.
 
 **Durum: öneri.** Hiçbir parçası uygulanmadı. Ölçümler gerçek veriyle koşuldu ve
-yeniden üretilebilir (`python/betikler/dilim_esigi.py`).
+yeniden üretilebilir (`python/kalibrasyon/dilim_esigi.py`).
 
 ---
 
@@ -247,7 +247,7 @@ konur ve **keyfî olduğu beyan edilir**. Bu çalışma için geçerli değildir
 
 ## 3. Ölçümler
 
-`python/betikler/dilim_esigi.py`, 2024/2 (Şubat–Haziran 2025). Sayım birimi ayrı
+`python/kalibrasyon/dilim_esigi.py`, 2024/2 (Şubat–Haziran 2025). Sayım birimi ayrı
 **(gün, dilim) çifti** — tek bir maraton seansın dilimi belirlemesini engellemek için
 (T2 kalibrasyonundaki "öğrenci-günü çözünürlüğü" ilkesi).
 
@@ -716,7 +716,7 @@ kaynağından sapması bu projede üç kez yaşandı.)
 geliyor. Aynı kolon, farklı anlam, farklı türetme. `GozlemYontemi` docblock'una ve
 `degisken_kararlari.md`'ye yazılmazsa izi kaybolur.
 
-**`dilim_esigi.py` cron'a girmez.** Kalibrasyon betiğidir (`t2_esik_kalibrasyonu.py` ile aynı
+**`dilim_esigi.py` cron'a girmez.** Kalibrasyon betiğidir (`kalibrasyon/t2_esik.py` ile aynı
 statü) ve üç kez koşar: şimdi (2024/2), Şubat–Haziran 2026 verisi gelince, pilot bitince
 kendi verisiyle. Ürettiği tek sabit **N**'dir; onu elle Python hattına taşımak gerekir.
 
@@ -785,13 +785,13 @@ kendi verisiyle. Ürettiği tek sabit **N**'dir; onu elle Python hattına taşı
 
 | Sayı | Üretici | Komut |
 |---|---|---|
-| Modal yoğunluk, isabet eğrisi, eşik | `python/betikler/dilim_esigi.py` | `--yil 2024 --donem 2 --min-true-n 20 --sinav-oncesi-pencere 14 --haric-sinav-gunleri` |
+| Modal yoğunluk, isabet eğrisi, eşik | `python/kalibrasyon/dilim_esigi.py` | `--yil 2024 --donem 2 --min-true-n 20 --sinav-oncesi-pencere 14 --haric-sinav-gunleri` |
 | Koşum A / B karşılaştırması | aynı betik | parametresiz / `--sinav-oncesi-pencere 14` |
 | Pencere dışı gönderim sayıları (K1) | doğrudan SQL | `student_profile.observed_time_window_normal` saat dağılımı |
 | Dairesel ortalama sapması (K6) | doğrudan SQL | tahmin ↔ ham erişim saati karşılaştırması |
 | Sınav günü payı (F4) | doğrudan SQL | 4 sınav gününün olay payı |
 
-| `GECMIS_BIRAKMA_ESIGI` (3–5 → 4) | `python/betikler/dilim_kayma.py` | `--yil 2024 --donem 2` (ve `--min-yari 5` duyarlılık koşumu) |
+| `GECMIS_BIRAKMA_ESIGI` (3–5 → 4) | `python/kalibrasyon/dilim_kayma.py` | `--yil 2024 --donem 2` (ve `--min-yari 5` duyarlılık koşumu) |
 | ESKİ/POPÜLASYON/şans isabetleri, kayma ayrıştırması | aynı betik | aynı |
 | **TABLO 4** — faz ↔ dönem (hacim serbest) | aynı betik (`faz_vs_donem_olc()`) | `--yil 2024 --donem 2` |
 | **TABLO 5** — faz özgüllüğü (hacim eşlenmiş, McNemar) | aynı betik (`faz_ozgullugu_esit_hacim()`) | `--yil 2024 --donem 2 --tekrar 200` |

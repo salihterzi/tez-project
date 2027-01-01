@@ -33,6 +33,8 @@ use App\Enum\Phase;
  *    sonraki en yakın güne kayar (en fazla 7 gün ileri bakılır — liste geçerliyse mutlaka 7
  *    gün içinde bir eşleşme bulunur). Liste boşsa/yoksa (Python pipeline hiç çalışmamışsa)
  *    gün filtresi uygulanmaz — bugün hedeflenir (eski davranışla aynı).
+ *    2026-12-31 (İP-D2): gün listesinden ÖNCE öğrencinin vetolu günleri çıkarılır
+ *    ({@see self::vetoluMu()}); veto önceliklidir, uygun küme dozdan küçükse doz kapanır.
  * 2. SAAT (her iki metotta da ortak): {@see MessageTimePriorityResolver::etkinSaat()}'in
  *    döndürdüğü saat — beyan edilen dilimin başı, yoksa gözlenen dilimin başı. O da `null`
  *    dönerse (ne beyan ne gözlem var) {@see self::VARSAYILAN_SAAT}'e düşülür.
@@ -142,6 +144,26 @@ final class MessageDispatchScheduler
     }
 
     /**
+     * Öğrenci bu günü anket Soru 6'da "ders çalışmam mümkün değil" diye işaretlemiş mi
+     * (2026-12-31, İP-D2 — {@see StudentProfile::$calisilamayanGunler}).
+     *
+     * YEDİ GÜNÜN TAMAMI VETOLUYSA VETO YOK SAYILIR. Doz zorunludur (anket en az 1 gün
+     * sunuyor), veto isteğe bağlıdır — çelişkide zorunlu olan kazanır. Ayrıca mesaj
+     * istemeyenin kendi mekanizması var (`mesaj göndermeyi durdur`); anketten sessizce
+     * susturulmamalı. Asıl koruma FORMDADIR ("en fazla 6 gün işaretleyebilirsiniz"), bu
+     * yalnızca savunma derinliği.
+     */
+    public function vetoluMu(StudentProfile $profil, \DateTimeImmutable $gun): bool
+    {
+        $veto = $profil->getCalisilamayanGunler();
+        if (null === $veto || [] === $veto || count($veto) >= count(self::GUN_ADLARI)) {
+            return false;
+        }
+
+        return in_array(self::GUN_ADLARI[(int) $gun->format('N')], $veto, true);
+    }
+
+    /**
      * @return string[]
      */
     private function kisisellestirilmisGunListesi(StudentProfile $profil, Phase $faz): array
@@ -151,8 +173,53 @@ final class MessageDispatchScheduler
             return [];
         }
 
-        $ustSinir = $profil->getWeeklyHoursAvailable()?->gunSayisiUstSiniri();
+        // DOZ BEYANI YOKSA GÖNDERİM BEKLER (2026-12-31, TODO Z6b) — varsayılana DÜŞÜLMEZ.
+        //
+        // Bu satır bir boşluğu kapatıyor: `weekly_hours_available` boşken aşağıdaki
+        // `array_slice` hiç çalışmıyor ve liste yedi gün kalıyordu, yani beyanı olmayan
+        // öğrenci Günlük Kontrol'ü HER GÜN alıyordu. Bu kimsenin verdiği bir karar değildi —
+        // "kırpma yoksa kırpma" davranışının yan ürünüydü.
+        //
+        // NİÇİN VARSAYILAN DEĞİL BEKLEME: aynı soru T0'da sorulmuş ve cevaplanmış
+        // ({@see \App\Command\SendTanitimCommand}): *"beyan yoksa dürüst bir söz kurulamaz …
+        // bu yüzden gönderim engellenir, varsayılana düşülmez"* — o yorum 7 günlük yan ürünü
+        // BİLEREK devralmamış. Bu kanal o ilkeyle tutarsızdı; artık değil.
+        //
+        // AYNI GEREKÇE AŞAĞIDA DA VAR: {@see self::bugunGozlemGunuMu()} zaten "liste
+        // boşsa/yoksa `false`" diyor ve gerekçesi *"burada 'her gün' varsayımı yanlış bir
+        // sıklığa yol açardı"*. Boş doz da tam olarak o varsayımı üretiyordu.
+        //
+        // BOŞ DOZ BİR TERCİH DEĞİL, BORU HATTI DURUMUDUR: anket Soru 5 zorunlu olduğundan
+        // (form doğrulaması) boş kalması ya içe aktarımın henüz koşmadığı ya da çözülemediği
+        // anlamına gelir. Doğru davranış beklemektir, çünkü sıklık beyanı geldiğinde kendi
+        // kendine düzelir.
+        //
+        // ÖĞRENCİ TEDAVİSİZ KALMAZ: T1–T4 dozdan BAĞIMSIZDIR ({@see self::hedefZamanBugun()}
+        // gün listesine hiç bakmaz), yani yönlendirme mesajları gitmeye devam eder. Duran
+        // yalnızca Günlük Kontrol kanalıdır. Ayrıca T0 kapısı zaten yukarıdadır: beyanı
+        // olmayan öğrenciye tanıtım mesajı bile gönderilmez.
+        //
+        // SESSİZ KALMAZ: atlanan öğrenciler `EvaluateDailyTriggersCommand`'ın
+        // `doz_yok_atlandi` sayacında görünür — takılmış bir içe aktarım gece raporunda
+        // ortaya çıkar.
+        if (null === $profil->getWeeklyHoursAvailable()) {
+            return [];
+        }
 
-        return null !== $ustSinir ? array_slice($gunler, 0, $ustSinir) : $gunler;
+        // SIRA ÖNEMLİ: önce VETO ÇIKARILIR, sonra doza göre kırpılır (2026-12-31, İP-D2).
+        // Ters sıra vetolu günü de sayıya dahil ederdi: doz 3 + listenin ilk günü vetoluysa
+        // öğrenci 3 gün beyan edip 2 gün mesaj alırdı. Veto önceliklidir; uygun küme dozdan
+        // küçükse DOZ KAPANIR (`min(doz, 7 − veto)`) — öğrenci kendi bıraktığı kadarını alır.
+        $veto = $profil->getCalisilamayanGunler();
+        if (null !== $veto && [] !== $veto && count($veto) < count(self::GUN_ADLARI)) {
+            $gunler = array_values(array_diff($gunler, $veto));
+            if ([] === $gunler) {
+                return [];
+            }
+        }
+
+        // Doz yukarıda zorunlu kılındığı için `?->` ve null kolu GEREKSİZ: buraya gelen her
+        // profilin beyanı var. `gunSayisiUstSiniri()` hiçbir zaman null dönmez.
+        return array_slice($gunler, 0, $profil->getWeeklyHoursAvailable()->gunSayisiUstSiniri());
     }
 }

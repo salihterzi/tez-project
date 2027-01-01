@@ -10,7 +10,1391 @@ verdik" sorusunu tek dosyadan cevaplamak için.
 
 ---
 
+## 2027-01-02
+
+### Gerekçe/kalibrasyon CSV çıktıları repodan çıkarıldı — CRLF uyarısının kökeni de buydu
+
+Kullanıcı sorusu: *"csv'leri yüklemeye gerek var mı, betik çalıştırınca tekrar
+oluşturamaz mıyız?"*
+
+**CRLF UYARISININ KAYNAĞI BULUNDU.** Depoda CR taşıyan tek dosya grubu `raporlar/*.csv`'lerdi;
+sebebi Python'ın `csv` modülünün RFC 4180 gereği `\r\n` yazması (on betiğin hepsi
+`csv.writer(f)` kullanıyor). `.php`, `.py`, `.md` — hepsi temiz LF. Bu depoda `core.autocrlf`
+ayarlı değil ve `.gitattributes` yok, o yüzden uyarı yalnızca kullanıcının ortamında çıkıyordu.
+
+**KARAR: CSV'ler izlenmiyor.** `/python/gerekce/raporlar/*.csv` ve
+`/python/kalibrasyon/raporlar/*.csv` gitignore'a alındı, indeksten çıkarıldı.
+
+**DÜNKÜ GEREKÇEM BUGÜN GEÇERSİZ — açıkça söylüyorum.** 2026-12-31'de bu dosyaları *"izlemeye
+alın"* diye savunmuştum; o gün haklıydı, çünkü `t4_*.csv` üreticisi kayıp bir ölçümün tek
+kalıntısıydı. Bugün üreticiler geri geldi **ve tam çağrıları yazılı** (`--ogrenci-sayisi 53431`,
+`--pencere-basi/--pencere-sonu`) — korunması gereken şey artık çıktı değil, **üretici + çağrı**.
+Üstelik commit edilen her türetilmiş dosya kaynağıyla sessizce çelişme riski taşıyor; bu oturumda
+üç kez yaşandı (sınav günü payı, T3 sayıları, sürüm etiketi).
+
+**SİLMEDEN ÖNCE DOĞRULADIM VE BİR İDDİAM ÇÜRÜDÜ.** `kurtarilan/` altındaki üç dosyanın artık
+yeniden üretilebilir olduğunu söylemiştim. Restore edilen betikler aynı TABLO **yapısını**
+üretiyor ama aynı **değerleri** üretmiyor:
+
+| | `kurtarilan/` | Restore betik (bugün) |
+|---|---|---|
+| t4 TABLO 1, hafta 4 medyan | 1,0 / 1,0 / 4,0 | 0,0 / 0,0 / 0,0 |
+| t3 TABLO 1, tetiklenen öğrenci-günü | **4.641** | **254.958** |
+
+t4 farkı açıklanabilir (`--ogrenci-sayisi` olmadan koşulmuş, medyan 1). t3'teki **iki mertebelik**
+fark açıklanamadı — o koşumun parametreleri bilinmiyor. **Dosyalar silinmedi**; `kurtarilan/`
+gitignore kapsamı dışında bırakıldı ve künyesi bu bulguyla güncellendi.
+
+**İZLENMEYE DEVAM EDENLER:** `*.md` tez metinleri (teze girecek düzyazı — diff'te değişmesini
+görmek bir denetim sinyali), `OKUBENI.md`'ler (elle yazılmış), `kurtarilan/*`.
+
+`csv.writer`'ları LF'e çevirmeye **gerek kalmadı**: izlenmeyen dosyaya git bakmıyor, CSV'ler de
+standarda uygun kalıyor.
+
+---
+
+## 2027-01-01
+
+### Madde 18 karara bağlandı — gündemin son maddesi kapandı
+
+`YENIDEN_ETKINLESTIRME_KELIMESI` = "merhaba", kategori **H**. Tam kayıt:
+`degisken_kararlari.md` madde 18; `method.md` §7.13 kapandı.
+
+**NİÇİN TEK SÖZCÜK — yapısal.** Susturulmuş öğrenciye aktif şablon gitmediği için **basılacak
+buton yok**; geri dönüşün tek yolu serbest metin. Platform kısıtı; sözcüğün SEÇİMİ ise muhakeme.
+
+**SÖZCÜK ÖĞRENCİYE AÇIKÇA SÖYLENİYOR** — bu, riski de gerekçeyi de belirliyor:
+*"Fikriniz değişirse 'Merhaba' yazmanız yeterli; mesajlar yeniden başlar."*
+
+İki şey birlikte beyan edilecek: **(i)** düşük sürtünmeli sözcük bilinçli bir **geri
+alınabilirlik** tercihidir (çıkış ucuzsa dönüş de ucuz olmalı — dürtmenin ucuz kaçınma ölçütünün
+simetriği); **(ii)** bedeli **kazara etkinleştirmedir ve bir kez gerçekleşmiştir** (2026-12-10,
+öğrenci 2572).
+
+**"KALİBRE EDİLMEMİŞTİR" DEMEDİK** — madde 17'de yapılan hatayı tekrarlamamak için: ortada ölçek
+yok, doğru ifade *"sözcük seçimi ölçüme dayanmamaktadır"*.
+
+**Kodun iyi yaptığı şey kayda geçti:** `silence_until` ancak onay mesajı BAŞARIYLA gittikten
+sonra temizleniyor (`wamid` kontrolü) ve mutlak sessizlik bayrakları da birlikte kalkıyor —
+yoksa öğrenci onaydan sonra bir daha hiçbir yanıt alamazdı. Kapılar riski de sınırlıyor: yeniden
+etkinleştirme yalnızca açık akış yokken ve sessizlik gerçekten aktifken çalışıyor.
+
+**YENİ PİLOT ÖLÇÜM KALEMİ (TODO Z26):** kaç yeniden etkinleştirmenin kazara olduğu — öğrenci
+"merhaba" yazdıktan sonra akışa devam etti mi, yoksa bir daha hiç yanıt vermedi mi. Veri hazır
+(`oturum_mesaji` + sessizlik olay tablosu), yeni kolon gerekmiyor.
+
+**§8 KATEGORİ SATIRI DÜZELTİLDİ:** `YAPISKAN_SON_VARYANT` madde 17'de E'ye taşınmıştı ama H
+satırından çıkarılmamıştı — çıkarıldı, yerine `YENIDEN_ETKINLESTIRME_KELIMESI` eklendi. H = 8.
+
+### Değişken gündemi TAMAMLANDI (18/18)
+
+`reports/yeni-oturum-promptu.md`'deki 18 maddenin tamamı karara bağlandı. Kategori dağılımı
+oturum başına göre:
+
+| Kategori | Önce | Sonra |
+|---|---|---|
+| **I** (izi sürülemedi — savunulamaz) | **9** | **1** (`VARSAYILAN_SAAT`) |
+| **E** (taksonomik) | 4 | 5 |
+| **H** (muhakeme, etiketli) | 5 | 8 |
+| **B** (formülden) | 2 | 1 *(ikizi üretimden çıktı)* |
+
+Bu oturumda kapatılan maddeler: 9 (`KISISEL_GUN_SAYISI`) · 11 (`GUNLUK_UST_SINIR`) ·
+12 (`PASIF_ESIGI_GUN`) · 13 (`MIN_GOZLEM_ESIGI`) · 15 (`r`) · 16 (`T1_MIN_DAYS`) ·
+17 (`YAPISKAN_SON_VARYANT`) · 18 (`YENIDEN_ETKINLESTIRME_KELIMESI`).
+
+### Madde 16 ve 17 karara bağlandı — T1'in ayırt etme işlevi eşikte değil MERDİVENDE
+
+**MADDE 16 · `T1_MIN_DAYS_SINCE_TERM_START` = 7 — değer, kategori ve kod DEĞİŞMEDİ.** Yalnızca
+`method.md` §5.4'teki yanlış iddia düzeltildi. Orada *"dönem başında herkese T1 gitmesin diye bir
+bekleme"* yazıyordu; ölçüm çürüttü: 2024/2'de **7. günde öğrencilerin %99,3'ünün** hiç erişimi yok
+(gün 14: %98,9 · gün 21: %98,8 · gün 28: **%77,2**). Eşik kitlesel gönderimi engellemiyor, bir
+hafta erteliyor. Kategori **D** kaldı — T2 ufkuyla hizalama gerçek bir yapısal karar.
+
+**DOĞRU ÇERÇEVE: eşik ayırt etmiyor, MERDİVEN ayırt ediyor.** T1 tek seferlik uyarı değil, haftalık
+tavan 1 altında işleyen üç basamaklı tırmanma: 2. hafta davet → 3. hafta davet → **4. hafta engel
+sorusu** ve orada yapışkan. 2. haftada herkese gitmesi kusur değil işlev — o noktada "henüz
+başlamadın" herkes için doğru ve ileti bir **davet**.
+
+**MATERYAL ERİŞİLEBİLİRLİĞİ DE ÖLÇÜLDÜ — önceki endişem dayanaksızmış.** "Dersleriniz erişime
+açık" cümlesinin yanlış olabileceğini söylemiştim; değilmiş: **22 materyal tipi dönemin 8. gününde**
+açılıyor, Canlı Ders Kayıtları / Sorularla Öğrenelim dönem başından **önce** (gün −7), Kitap gün −3.
+Canlı Ders (canlı oturum) ise gün 21. Ayrıca dönemin en çok kullanılan materyali **çıkmış sınav
+soruları** (742.950 olay, 31.859 öğrenci) — canlı ders kayıtlarının üstünde.
+
+**MADDE 17 · `YAPISKAN_SON_VARYANT` — kategori H DEĞİL, E.** Kullanıcının *"bu bir parametre mi,
+bir değer mi alıyor?"* sorusu çerçeveyi düzeltti: **bir eşik değil küme üyeliği**
+(`[T1 => true]`), kalibre edilecek ölçek yok.
+
+T1'in üçüncü iletisi *"**birkaç kez yazdık** ama henüz başlamamışsınız"* diyerek **geçmişe atıf
+yapıyor**. Başa dönmek, geçmişi hatırladığını söyleyen sistemin ertesi hafta hatırlamamış gibi
+davranması demek — **metnin kendi iddiasıyla çelişir**. Yapışkanlık seçilmiş bir ayar değil,
+varyant 3'ün ne olduğundan çıkan sonuç. Küme üyeliği de türetilmiş: T2/T3/T4'ün varyantları
+tırmanma değil farklı ÇERÇEVELER, onlarda başa dönmek tutarsızlık yaratmıyor.
+
+**§7.13'ün "alternatifi denenmedi" çerçevesi GEÇERSİZ:** alternatif denenmemiş değil, **denenebilir
+değil.** Madde §7.13'ten **§5.6**'ya taşındı; §8'de **E sayımı 4 → 5**.
+
+**Yanıt vermeyen öğrenciyi etkilemiyor:** yapışkanlık yalnızca yanıt verende bağlıyor; hiç yanıt
+vermeyende küresel sessizlik (7 gün) yayını kapatıyor.
+
+### `r` = 0,65 karara bağlandı — tezde NOKTA değil BANT; betik taşındı ve kaybolan çıktısı düzeltildi
+
+Değişken gündeminin 15. maddesi. Kullanıcı sorusu *"bu değer olmazsa müdahale kısmında bir şey
+olur mu?"* belirleyici oldu. Tam kayıt: `degisken_kararlari.md` madde 15.
+
+**MÜDAHALEYE ETKİSİ YOK — doğrulandı.** `r` ve `did_etkisi()` yalnızca `saptanabilir_etki.py`
+içinde geçiyor; hiçbir üretim kodu okumuyor (PHP, cron betikleri, kuyruk, tetikleyiciler). Kime,
+ne zaman, hangi metnin gideceği bu değerden bağımsız. Bu madde **değerlendirme** bölümünün
+sınırlılığıdır.
+
+**KARAR: BANT RAPORLANACAK.** 60 gönüllü + 1:3 eşleşmede MDE, r ∈ {0,50; 0,65; 0,80} için
+**0,42 / 0,35 / 0,26**. Nokta tahmine bağlanmak, varsayımı sonucun kendisi gibi göstermek olurdu.
+
+**İKİ İDDİA AYRILDI** — maddenin asıl kazanımı bu:
+- **Tasarım sıralaması r'den BAĞIMSIZ** (eşlenmiş kohort her r değerinde randomize koldan daha
+  küçük etkileri saptıyor) → "niçin randomizasyon değil" savunması sağlam.
+- **Mutlak MDE tamamen r'ye bağlı** → "60 gönüllüyle 0,35 saptanır" cümlesi bant olmadan
+  savunulamaz.
+- **r güce etki eder, YANLILIĞA etmez:** yanlış r sonucu yanlış yapmaz, çalışmayı gereğinden
+  küçük yapar. Somut risk: gerçek r 0,50 ise 0,35'lik bir etki kaçırılır ve "etki yok" denir.
+
+**BETİK TAŞINDI: `python/` kökü → `python/gerekce/`.** Z11 kuralı: tezde geçecek numaralı tablo
+üretiyor, koda hiçbir sabit taşımıyor.
+
+**VE KAYBOLAN BİR ÇIKTI DAHA BULUNDU.** `PROJE_KOKU = Path(__file__).resolve().parent.parent`
+satırı, betik `python/` kökündeyken bir üst dizine FAZLA çıkıyordu: CSV konteynerin
+`/var/saptanabilir_etki.csv` yoluna, yani **mount'un DIŞINA** yazılıyordu ve konteyner yeniden
+oluşturulunca kayboluyordu. Diskte doğrulandı (`/var/` altında vardı, `/app/var/` altında yoktu).
+Bu, oturum boyunca kovaladığımız "kaybolan çıktı" deseninin aynısı; çıktı artık
+`gerekce/raporlar/` altına gidiyor.
+
+**Tez metni üretimi eklendi** (dört paragraf, ölçülen değişkenlerden): bandı, tasarım
+bağımsızlığını, güç↔yanlılık ayrımını ve dönem etiketleme tuzağını taşıyor. `ESLESME_ORANI = 3`
+sabiti eklendi — ilk yazımda var olmayan bir sabite (`ORAN_1_N`) atıf yapmıştım, koşumda yakalandı.
+
+### `MIN_GOZLEM_ESIGI` = 4 karara bağlandı; ölü ikizi her yerden işaretlendi
+
+Değişken gündeminin 13. maddesi. Kullanıcı kararı: önce ölçüm, sonra *"hiç kullanılmıyor ise her
+yerden silelim, kavram karmaşası yaşamayalım."* Tam kayıt: `degisken_kararlari.md` madde 13.
+
+**ÖNCE BİR DÜZELTME: koşul bu sabit için SAĞLANMIYOR.** `MIN_GOZLEM_ESIGI` **kullanılıyor** —
+gün modelinin popülasyon yedek havuzunu o kuruyor (`gun_hibrit.py:293`). Ölçülen şey *değerinin*
+çıktıyı değiştirmediğiydi, sabitin ölü olduğu değil. Silinseydi havuz tanımı fiilen "≥ 1 olay"a
+(47.038 öğrenci) dönerdi — bu veride çıktı değişmezdi ama bir **davranış değişikliği** olurdu ve
+pilot popülasyonunda sonucu bilinmiyor. **Silinmedi**, kategori **I → H** yapıldı.
+
+**ÇIKTIYA DUYARSIZ — ÖLÇÜLDÜ.** Eşik 1'den 10'a tarandı: havuz **47.038 → 33.192** (eşik başına
+%3–4) ama **popülasyon top-7 gün sıralaması üç fazda da, sekiz eşik değerinin hepsinde birebir
+aynı.** Yani eşik kestirimi değil yalnızca havuzun tanımını etkiliyor.
+
+§7.12'nin gerekçesi yanlıştı, sonucu doğruydu: *"eşik 3 ya da 5 olsaydı havuz büyüklüğü pratikte
+aynı kalırdı"* diyordu — havuz büyüklüğü aynı kalmıyor; değişmeyen şey sıralama.
+
+**ASIL İŞ: ÖLÜ İKİZ `MIN_FAZ_GOZLEM_ESIGI` HER YERDE İŞARETLENDİ.** Kavram karmaşasının kaynağı
+buydu: sabit 2026-12-30'da üretimden çıkmış (sürekli saat kestirimi bırakıldı) ve **çalışan hiçbir
+kodda geçmiyor**, ama `method.md` onu hâlâ **canlı bir sabit gibi** sunuyordu:
+
+- §1 envanterinde satırı vardı (`:242`, kategori **B**) → üstü çizildi, "üretimde değil" kondu
+- §8'in kategori **B sayımı 2 → 1** (yalnızca MDE kaldı)
+- §4.1 başlığı + §3 taşınabilirlik satırı "tarihsel kayıt" olarak işaretlendi
+- Kod yorumları: `gun_hibrit.py` (×2), `kalibrasyon/dilim_esigi.py`, `src/Enum/GozlemYontemi.php`
+  → "EMEKLİ" ibaresi ve §4.1 atfı eklendi
+
+**§4.1'İN TÜRETMESİ SİLİNMEDİ** — hâlâ yük taşıyor: `gun_esik.py` ve `dilim_esigi.py`, λ = n/(n+w)
+formülünü **bilerek ödünç almadıklarını** o bölüme atıfla beyan ediyor (§4.3, 2. uyarı) ve emekli
+saat modeli tezde yöntem karşılaştırması için duruyor. Gerekçe silinseydi o iki beyan dayanaksız
+kalırdı. §4.1 artık "üretimde değil ama gerekçe olarak canlı" diye açıkça etiketli.
+
+**Kategori dağılımı: I sınıfı 2 → 1.** Geriye yalnızca `VARSAYILAN_SAAT` kaldı. Oturum başında
+dokuzdu.
+
+### `PASIF_ESIGI_GUN` = 14 karara bağlandı — kategori I → H, "muhakeme yeter"
+
+Değişken gündeminin 12. maddesi. Tam kayıt: `degisken_kararlari.md` madde 12, tartışma
+`method.md` §7.4.
+
+**§7.4'ÜN SORUSU CEVAPLANDI.** Madde *"`current_state` analizde kullanılacak mı — kullanılmayacaksa
+eşik tezde hiç geçmez"* diye soruyordu. Kullanılmıyor: `make olcum` ve `olcum_raporu.py`
+`current_state`'e hiç bakmıyor, `PASİF` hiçbir raporda geçmiyor.
+
+**DAHA FAZLASI — eşiğin BUGÜN HİÇBİR DAVRANIŞA ETKİSİ YOK.** `current_state`'i okuyan tek
+davranışsal yer M1'in yeniden sorulma kapısı (`StudentProfileRepository:58`) ve o kapı yalnızca
+`!= 'AKTİF'` diye bakıyor. `gecenGun >= 14` olan her öğrencide T2 (eşik 7) zaten tetiklenmiş
+olduğundan, bu eşik olmasaydı etiket `Yavaslayan` olurdu — **ikisi de `!= AKTİF`**. Yani sabit
+bir etiketi değiştiriyor, kararı değil.
+
+**Kategori tercihi:** J (teknik, sonuca etkisiz) önerildi, kullanıcı **H**'yi seçti. Gerekçe
+kayda yazıldı: kalibre edilmemiş bir sabiti beyan etmek atlamaktan güvenlidir; ayrıca tezde
+`PASİF` kademesinden söz edilirse "bu durumu nasıl tanımladınız" sorusu gelir.
+
+**KOŞULLU YENİDEN AÇMA KAYDA GEÇTİ** (madde 12, sınırlılık 2 + kod yorumu): `current_state`
+analizde **sonuç değişkeni** olarak kullanılırsa ("pasifleşme oranı düştü mü") 14 bir müdahale
+parametresi değil **ölçüm tanımı** hâline gelir. Bu, sessizce gerekçesiz bir ölçüm tanımına
+dönüşmesini engellemek için yazıldı.
+
+**YAN BULGU — `gecenGun` takvim gününe normalize EDİLMİYOR.** `$today->diff($sonErisim)->days`
+tam 24 saatlik blok sayıyor, yani hem T2 hem bu eşik son erişimin SAATİNE göre yarım gün
+kayabiliyor. Sessizlik tabanında 2026-12-28'de düzeltilen tuzağın aynısı; burada **düzeltilmedi**
+çünkü bu sabitin etkisi yok — ama T2 için de geçerli olduğu kod yorumuna ve madde 12'nin 3.
+sınırlılığına yazıldı.
+
+**Kategori dağılımı:** I sınıfı **3 → 2** (`VARSAYILAN_SAAT`, `MIN_GOZLEM_ESIGI`), H sınıfı 6 → 7.
+
+### `GUNLUK_UST_SINIR` = 10 karara bağlandı — kategori I → H, "muhakeme yeter"
+
+Değişken gündeminin 11. maddesi. Kullanıcı önce *"ölç sonra bakalım"*, ölçümden sonra
+**"muhakeme yeter"** dedi. Tam kayıt: `degisken_kararlari.md` madde 11, tartışma
+`method.md` §7.5.
+
+**ÖLÇÜM ÖNCEKİ TEŞHİSİ ÇÜRÜTTÜ.** §7.5 *"haftalık tavan 1 + Günlük Kontrol 7/hafta → günde 10'a
+erişmek pratikte imkânsız, muhtemelen güvenlik valfi"* diyordu. Akıl yürütme sayacın PROAKTİF
+mesajları saydığını varsayıyordu; oysa sayaç oturum içindeki **iki yönlü diyaloğu** sayıyor.
+
+`oturum_mesaji`'nden ölçüldü (23 oturum-gün, tek öğrenci, test verisi): **en uzun oturum-gün tam
+10**, aşan yok (uygulama çalışıyor). Sınıra değen oturum **kesilmedi, kendi kapanışıyla bitti**;
+ayrıştırması temiz akış **7** mesaj + öğrencinin hatalı adımları **3**. Yani 10 bir güvenlik valfi
+değil, en uzun meşru akışın üstüne **üç hatalı adım** payı bırakan DAR bir tavan. Bir hatalı adım
+daha olsaydı akış kapanış iletisini göremeden kesilecekti.
+
+**BİRİM NETLEŞTİRİLDİ — belgelerin hiçbirinde tam yazılı değildi.** Sayaç İKİ sınırla birden
+sıfırlanıyor: `gunlukMesajSayisi()` gün değişince 0 döndürüyor (tarih karşılaştırması), ve
+`oturumuBaslat()` her proaktif gönderimde 1'e çekiyor. Etkin sınır **oturum-gün başına 10**.
+Docblock yalnızca GÜNÜ, `KARARLAR.md`'nin 2026-10-28 kaydı yalnızca OTURUMU söylüyordu —
+**ikisi de yarım doğruydu.** Tablodaki 14 mesajlık "oturum" da bundan kaynaklanıyor: yedi güne
+yayılmış, hiçbir gün 10'u geçmemiş.
+
+**DOCBLOCK'TA AYNI GÜN GERİ ALINMIŞ BİR DURUM ANLATILIYORDU.** Sabitin notu *"sabit buraya taşındı
+ki iki taraf aynı kaynağı kullansın"* diyordu; oysa `KARARLAR.md` aynı gün *"Proaktif mesaj günlük
+sınırdan muaf — aynı gün eklenen dispatcher kontrolü kaldırıldı"* kaydını da tutmuş. Kodda
+doğrulandı: `DispatchScheduledMessagesCommand` `gunlukSiklikUygunMu()`'yu **çağırmıyor**, sınırı
+yalnızca webhook uyguluyor. Docblock buna göre düzeltildi.
+
+**DÜZELTTİĞİM KENDİ AŞIRI İDDİAM:** önce *"adı yanlış, 28 Ekim'den beri günlük değil oturumluk"*
+demiştim. Fazla keskindi — gün sıfırlaması da gerçek. Doğrusu: ikisi birden, hangisi önce gelirse.
+
+**YAPILMADI, BEYAN EDİLDİ:** alan adı (`daily_message_count`) ve sabit adı (`GUNLUK_UST_SINIR`)
+oturum sıfırlamasını söylemiyor. Yeniden adlandırma migration gerektirdiği için yapılmadı;
+docblock'lara ve madde 11'in 3. sınırlılığına yazıldı.
+
+**Kategori dağılımı:** I sınıfı **4 → 3** (`PASIF_ESIGI_GUN`, `VARSAYILAN_SAAT`,
+`MIN_GOZLEM_ESIGI`), H sınıfı 5 → 6.
+
+### Kayıp iki üretici betik geri geldi — T4 birebir üretti, T3'ün sayıları DÜZELTİLDİ
+
+Kullanıcı `t3_dusus_orani.py` ve `t4_kohort_orani.py`'yi geri getirdi. İkisi de 2026-12-29'da
+yazılmış, commit edilmedikleri için kaybolmuş ve iki gün `method.md` §7.2/§7.9'da "üretici yok"
+borcu olarak taşınmıştı. Kullanıcı kararı: *"özgün betik kalibrasyon olarak kalsın, yeni
+oluşturduğunu silebilirsin."*
+
+**YAPILANLAR**
+- İkisi de `python/betikler/` → **`python/kalibrasyon/`** altına alındı (o dizin 2026-12-31'de
+  emekliye ayrılmıştı); `python/betikler/` kaldırıldı. Dizin tahminim doğru çıktı — kayıtlar
+  `python/kalibrasyon/` diyordu ama o dizin betikler kaybolduğunda var bile değildi.
+- Çıktılar `python/var/` (gitignore) yerine **`kalibrasyon/raporlar/`** altına yönlendirildi.
+  Kaybın zemini tam olarak buydu.
+- **Benim 2027-01-01'de yazdığım `gerekce/t4_kohort_orani.py` ve çıktıları SİLİNDİ.** Tek sabit
+  için iki üretici, bu projede üç kez sapma üretmiş desen; üstelik benimkinin sonuç penceresi
+  yanlıştı (7 gün ↔ özgününde dönem sonu).
+
+**HER İKİSİ DE TAM ÇAĞRI GEREKTİRİYOR — öntanımlı koşum beyan edilen sayıları ÜRETMEZ.** Bu,
+kayda geçmesi gereken asıl bulgu:
+
+| Betik | Zorunlu bayrak | Olmadan |
+|---|---|---|
+| `t4_kohort_orani.py` | `--ogrenci-sayisi 53431` | medyan 20, 0,50'de %37,0 / 1,56× / %57,9 |
+| `t3_dusus_orani.py` | `--pencere-basi 2025-03-03 --pencere-sonu 2025-05-25` | 146 günlük aralık, %15,2 / %53,5 / 1,50× |
+
+**T4 BİREBİR ÜRETTİ.** `degisken_kararlari.md` md. 2'deki beş satırın tamamı: %29,7/1,68× ·
+%32,8/1,67× · %38,9/1,63× · %44,4/1,57× · %49,5/1,52×. Borç kapandı.
+
+**T3 ÜRETEMEDİ VE SAYILARI DEĞİŞTİRİLDİ (kullanıcı kararı).** Betiğin kendi doğrulama kontrolü
+düştü. Pencere bayrakları eklendikten sonra (kırpma MATRİS üzerinde yapılıyor, yoksa 21 günlük
+geçmiş şartı pencerenin dışından beslenir) iki ardışık kuralın öğrenci payı %41,0 ↔ beyan edilen
+%41,7 düzeyine geldi, ama tek yarılanmanın öğrenci payı 30 puan uzak kaldı (%65,1 ↔ %95,1) ve
+öğrenci sayısı 654 fazla (49.440 ↔ 48.786) — popülasyonda belgelenmemiş bir süzgeç farkı var.
+
+| Kural | Eski (beyan) | **Yeni (betikten)** |
+|---|---|---|
+| Tek yarılanma | %55,4 · %95,1 · 1,37× | **%51,9 · %65,1 · 1,44×** |
+| İki ardışık | %12,1 · %41,7 · 1,71× | **%13,0 · %41,0 · 1,60×** |
+
+**İDDİA DEĞİŞMEDİ:** iki ardışık kural hâlâ tek kuralın dörtte biri kadar tetikleniyor ve
+kaldıracı daha yüksek. Güncellenen yerler: `DailyTriggerEvaluator` T3 docblock'u,
+`method.md` §2.1 ve §7.9, kuramsal çözümleme §4.2.
+
+**YENİ AÇIK BORÇ — reddedilen iki alternatifin üreticisi YOK.** `t3_dusus_orani.py`'nin
+`YAPILAR` listesi yalnızca `tek` ve `iki_ardisik` içeriyor; "kendi haftalık ortalamasının altı"
+(%68, kaldıraç 1,22) ve "koşul 7 gün üst üste" (%89,8) hiçbir betikten üretilemiyor. §2.1 bu iki
+satırı *"türetmeyi savunulabilir kılan asıl ayrıntı"* diye sunuyor — yani eksikliği hafif değil.
+Düzeltmesi ucuz: `YAPILAR`'a iki yapı eklemek, yeni analiz gerekmiyor.
+
+**DÜZELTTİĞİM KENDİ HATAM:** bu oturumda *"`t3_dusus_orani.py` hiçbir şey taşımıyor,
+arşivlenebilir"* demiştim. Yanlıştı — madde 1'in "oran taraması tezde raporlanmayacak" kararına
+bakıp yalnızca ORANI görmüşüm; aynı betiğin §2.1'in YAPI tablosunu da ürettiğini atlamıştım.
+Oran gerçekten kaldırılabilir (kategori D, tanımsal), yapı kaldırılamaz.
+
+### Z24 BAĞLANDI: pencere 14, kişisel gün sayısı her fazda 4 — üretime alındı
+
+Kullanıcı kararı: *"z24'ü bağla."* İki sabit birlikte değişti, ikisi de FAZ atamasını ya da
+liste bileşimini etkilediği için sürüm kolonları yükseltildi.
+
+**KOD**
+- `DonemTakvimi.sinav_oncesi_pencere_gun`: **varsayılanı KALDIRILDI** (`int = 7` → `int`).
+  Kusurun kaynağı sessiz mirastı; artık vermeyen kod `TypeError` ile düşer (doğrulandı).
+- `BAHAR_2024_TAKVIMI`: artık açıkça `sinav_oncesi_pencere_gun=14`. Sınav öncesi faz
+  başlangıcı 2025-04-12 → **2025-04-05**.
+- `KISISEL_GUN_SAYISI`: `{3, 4, 4}` → `{4, 4, 4}`. **Sözlük skaler yapılmadı**, faz anahtarları
+  duruyor: N = 5 basamağında ayrım yeniden gerekçeli hale gelir.
+- `HESAP_SURUMU`: gün modeli 3 → **4**, dilim modeli 1 → **2**.
+
+**YEDEK:** `yedek_z24_20270101` (53.431 satır; `observed_days` + üç `observed_time_window_*`
++ üç `_yontem` kolonu).
+
+**KOŞUM (üretim)**
+
+| Tablo | Önce | Sonra |
+|---|---|---|
+| `gun_tahmini_gecmisi` bireysel pay | %14,8 (s3) | **%16,4** (s4) |
+| `dilim_tahmini_gecmisi` bireysel pay | %57,7 (s1) | **%58,8** (s2) |
+| `student_profile` güncellenen | — | 53.431 + 53.431 satır |
+
+Dilim modeli `--zorla` ile koşuldu (yöntem geçişi; cron'da ASLA kullanılmaz). Bekçi sorgusu
+temiz: kolonlarda yalnızca dört dilim başlangıcı var.
+
+**BEKLENEN ETKİ GERÇEKLEŞTİ — ve bir TAKAS içeriyor.** `normal_hafta`'nın 4. sırası artık
+bireysel (10.688 öğrenci; önceden tasarım gereği **0**). Sınav fazlarında 3. sıra bireysel
+sayısı 12.484 → **15.399** (ara sınav), çünkü pencere iki katına çıkınca daha çok öğrenci
+`GUN_MIN_FAZ_GOZLEM_ESIGI` eşiğini geçiyor. **Ama `normal_hafta`'nın 3. sırası 17.419 →
+13.309'a düştü:** sınav öncesi fazları 14 gün daha uzayınca o günler `normal_hafta`'dan
+ALINDI, dolayısıyla normal haftada öğrenci başına gözlem azaldı. Net pay yine de yükseldi
+(%14,8 → %16,4).
+
+**POPÜLASYON SIRALAMASI DEĞİŞTİ (`normal_hafta`):** Perşembe ile Cuma yer değiştirdi —
+s3: Pazartesi · Salı · **Cuma** · Çarşamba · **Perşembe** → s4: Pazartesi · Salı · **Perşembe**
+· Çarşamba · **Cuma**. Değişiklik 3. sırada, yani `KISISEL_GUN_SAYISI = 4`'ün İÇİNDE. Sınav
+fazlarının sıralaması değişmedi.
+
+**SINAV GÜNÜ PAYLARI ÜÇÜNCÜ KEZ DEĞİŞTİ — sebebi PAYDA.** `gun_ekseni.py` TABLO 2 artık
+%20,2 / %21,3 basıyor (önce %26,6 / %27,7). Sınav günü olay sayısı AYNI (288.004 / 289.270);
+değişen, fazın kendisinin iki katına çıkması. Üç rakam da doğru, farklı pencere tanımlarının
+rakamı: **7 günlük pencerede %26,6 / %27,7 · 14 günlük pencerede %20,2 / %21,3.** Tezde
+geçecek olan, üretimin pencere tanımıyla ölçülendir.
+
+**İP-F'İN SONUCU DEĞİŞMEDİ** (`ipf_sinav_gunu_elemesi.py` TABLO 3 yeniden koşuldu): sınav
+günleri dâhil edilince popülasyon dilimi her iki sınav fazında da hâlâ **Gece**, hariç
+tutulunca **Öğleden sonra** — on saatlik fark. Yani İP-F pencere değişikliğine **dayanıklı**.
+
+**BETİKTEKİ SABİT SÜRÜM NUMARASI DÜZELTİLDİ:** `gun_ekseni.py`'nin çıktısı "gün modeli
+(sürüm 3)" diye SABİT yazıyordu ve Z24 ile saptı. Artık üretim modülünden okunuyor
+(`_gm.HESAP_SURUMU`); sürüm etiketlerine 4 eklendi.
+
+**HENÜZ YENİDEN KOŞULMADI:** `kalibrasyon/gun_esik.py` (`GUN_MIN_FAZ_GOZLEM_ESIGI` = 10 yeni
+pencerede doğrulanmalı — ayrıca o betik hâlâ yalnız materyal kullanıyor ve sınav günü filtresi
+YOK, yani üretimden geri kalmış durumda), `dilim_esigi.py`, `t2_esik.py`. `TODO.md` Z25.
+
+### Betikler koşunca teze yazılacak metni de üretiyor
+
+Kullanıcı isteği: *"betik çalıştığında sonucu cümleye de dökebilir miyiz?"*
+
+`_ortak.tez_metni_yaz()` eklendi: betiğin ÖLÇTÜĞÜ değişkenlerden kurulmuş tez paragraflarını
+hem ekrana basıyor hem `raporlar/<ad>.md` olarak yazıyor. Dosyanın başına "bu dosya elle
+yazılmadı, düzeltme betikteki şablona yapılır" uyarısı konuyor.
+
+**Niçin betik üretiyor, elle yazılmıyor:** bu projede elle taşınan sayı dört kez kaynağından
+saptı; 2026-12-31'de sınav günü payı iki farklı kümeden iki farklı sayı olarak dolaşıma girdi
+ve iki kayıt birbiriyle çelişti. Cümle, ölçümün YANINDA değil ölçümDEN üretilirse sapamaz —
+betik yeniden koşulduğunda cümle de kendiliğinden güncellenir. Paragraflar f-string ile
+kuruluyor; sabit sayı gömülürse yardımcının bütün anlamı kalkar (docblock'ta yazılı).
+
+**Üslup:** TDK + APA-7 — ondalık virgül, binlik nokta (`vir(..., binlik=True)`, yeni seçenek),
+edilgen kuruluş, **"dürtme/nudge" asla**.
+
+**İki betikte uygulandı:** `sinav_oncesi_pencere.py` (4 paragraf) ve `kisisel_gun_sayisi.py`
+(4 paragraf). Diğer dört gerekçe betiği ile dört kalibrasyon betiği henüz üretmiyor.
+
+**METİN ÜRETİLİRKEN BİR HATA YAKALANDI VE KAYITLAR DÜZELTİLDİ.** Paragrafı kurarken N = 5'in
+hangi n'de tabanı geçtiğini faz kırılımında yazmam gerekti ve ilk sürüm fazların en büyüğünü
+alıp tek sayıya indirgiyordu. Gerçek dağılım: `ara_sinav_oncesi` **12**, `final_oncesi` **12**,
+`normal_hafta` **20**. Önceki kayıt *"n = 12'de geçiyor"* diyordu — `normal_hafta` için
+YANLIŞTI. Düzeltildi (bu dosya, `method.md` §7.14, `TODO.md` Z24).
+
+**Bu düzeltme sonucu da NİTELEDİ:** faz ayrımı üretim eşiğinde (n = 10) desteklenmiyor ama
+**bir basamak yukarıda beliriyor** — N = 5 sınav fazlarında 12, normal haftada 20 gözlem
+istiyor. Yani üretimdeki 3/4 ayrımı **yanlış yönde değil, yanlış eşikte** tanımlanmış ve özgün
+gerekçesi ("sınav öncesinde etkinlik daha dar bir gün kümesine toplanır") N = 5 basamağında
+kısmen doğrulanıyor. Betiğin karar çıktısı artık bunu da basıyor.
+
+**Çalışma anı hatası:** `ust_n_faz`, kullanıldığı karar satırından SONRA tanımlanmıştı;
+`ast.parse` geçti, betik koşumda `UnboundLocalError` ile düştü. CLAUDE.md'nin "runtime duman
+testi — lint YETERSİZ" kuralının bir örneği daha; hesap karar satırından önceye alındı.
+
+### Sınav öncesi pencere ve `KISISEL_GUN_SAYISI` için iki gerekçe betiği yazıldı
+
+Kullanıcı isteği: *"gerekçelendirme için yöntemini belirterek bir betik oluştur… ardından
+şimdilik 14 günmüş gibi davranıp 3 ve 4 ayrımı mantıklı mı onu gerekçelendirecek betik."*
+
+**1. `gerekce/sinav_oncesi_pencere.py` — pencere 14 olmalı.**
+Yöntem: **olaya hizalanmış blok karşılaştırması**; günler sınav tarihine göre hizalanıp 7'şer
+günlük bloklara toplanıyor, ardışık bloklar oranlanıyor. Birim ayrı (öğrenci, gün), sınav
+günleri bloklardan çıkarılmış.
+
+| Geçiş | ara sınav | final |
+|---|---|---|
+| son hafta (−14 → −7 bloğu) | **1,85×** | **1,84×** |
+| ikinci hafta (−21 → −14 bloğu) | 2,28× | 1,36× |
+| arka plan sürüklenmesi (uzak blokların medyanı) | 0,87× | 1,29× |
+
+**ÖLÇÜT SABİT SAYI DEĞİL, SINAVIN KENDİ SÜRÜKLENMESİ.** İlk sürüm ikinci haftayı sabit 1,15×
+eşiğiyle kıyaslıyordu ve finali haksız yere geçiriyordu; düzeltildi. Ara sınavda ikinci hafta
+sürüklenmenin **2,61 katı**, finalde **1,05 katı** — yani finalde ayırt edilemiyor.
+**14'ün kanıtı esas olarak ara sınavdan geliyor; asimetri tezde beyan edilmeli.**
+
+**METODOLOJİK TUZAK, BETİĞE GÖMÜLDÜ (TABLO 3).** Ölçüm önce GÜNLÜK seriyle yapıldı ve −12 ile
+−5'te belirgin sıçramalar göründü; ikisi de **pazartesiye** denk geliyordu (sınavlar cumartesi
+başlıyor, dolayısıyla −12 ve −5 zorunlu olarak pazartesi). Hafta sonu bu veride hafta içinin
+~%58'i olduğu için o sıçramalar sınav yakınlığı değil hafta günü etkisiydi. Blok yöntemi
+bunu yapısal olarak eliyor (her blokta her gün tam bir kez). TABLO 3 tuzağı gösteriyor ve
+**kaldırılmamalı** — ölçümün kendi kontrolü.
+
+**2. `gerekce/kisisel_gun_sayisi.py` — 3/4 ayrımı DESTEKLENMİYOR, tek değer 4.**
+Yöntem: **iki boyutlu ampirik alt-örnekleme**, ölçüt **N'e özgü popülasyon taban çizgisi**.
+Takvim 14 ile yeniden kuruluyor (kullanıcı kararı), üretim semantiği birebir
+(`mat_sin_birlestir` + sınav günleri hariç, sürüm 3).
+
+Üretim eşiğinde (n = 10) tabanı geçen en büyük N:
+
+| Faz | üretimdeki | N* | sonuç |
+|---|---|---|---|
+| `normal_hafta` | 3 | **4** | üretim TEMKİNLİ — bir sıra daha kişiselleştirilebilir |
+| `ara_sinav_oncesi` | 4 | **4** | doğrulandı |
+| `final_oncesi` | 4 | **4** | doğrulandı |
+
+**SABİT τ ÖLÇÜTÜ BİLEREK KULLANILMADI** — `gun_esik.py`'den tek farkı bu ve metodolojik
+zorunluluk: taban N ile yükseliyor (%38,8 → %68,7), dolayısıyla τ = 0,70'i N = 2 ile N = 6'da
+aynı eşik saymak farklı zorluktaki iki sınavı aynı notla değerlendirmek olurdu. "top_n = 7
+başarısız" bulgusunun gerçek anlamı da buydu: bireysel örtüşme düşük olduğu için değil, taban
+da yükseldiği için açık kapanmıştı.
+
+**(N, n) ÇİFTİ BAĞIMSIZ SEÇİLEMEZ:** N = 5, n = 10'da üç fazda da tabanı geçemiyor. Geçtiği
+en küçük n **faza göre değişiyor**: `ara_sinav_oncesi` ve `final_oncesi` için **12**,
+`normal_hafta` için **20**. Betik bu yüzden n'i sabitleyip N aramıyor, ikisini birlikte tarıyor.
+
+**BU, FAZ AYRIMI HAKKINDAKİ SONUCU NİTELİYOR** (2027-01-01, tez metni üretilirken fark edildi;
+ilk kayıt "n = 12'de geçiyor" diyordu ve `normal_hafta` için YANLIŞTI). Üretim eşiğinde
+(n = 10) faz ayrımı desteklenmiyor — ama **bir basamak yukarıda beliriyor**: N = 5'e çıkmak
+sınav fazlarında 12, normal haftada 20 gözlem gerektiriyor. Yani üretimdeki 3/4 ayrımı
+**yanlış yönde değil, yanlış eşikte** tanımlanmış; yönü (sınav fazları daha yüksek) N = 5
+basamağında gerekçeli hale geliyor ve özgün gerekçeyi ("sınav öncesinde etkinlik daha dar bir
+gün kümesine toplanır") kısmen doğruluyor.
+
+**ÜRETİM YÜKLEMİ KOPYALANMADI, EŞDEĞERLİĞİ DOĞRULANDI.** Tarama milyonlarca top-N çağırdığı
+için `_top_n_gun`'un hızlı bincount eşdeğeri yazıldı; eşdeğerlik **varsayılmıyor**, açılışta
+300 rastgele girdiyle sınanıyor ve saparsa betik düşüyor.
+
+**HENÜZ HİÇBİR SABİT DEĞİŞTİRİLMEDİ** — ikisi de karar bekliyor (pencere 7 → 14 ve
+`KISISEL_GUN_SAYISI` tek değer 4). İkisi de üretimde 53 bin satırlık yeniden koşum gerektiriyor.
+
+
+## 2026-12-31
+
+### Kalibrasyon ve gerekçe raporları kendi klasörlerine taşındı — ve İZLEMEYE ALINDI
+
+Kullanıcı kararı: *"kalibrasyon ve gerekçe raporları da kendi klasörlerinde olmalı."*
+
+**Önce:** on üç CSV `python/var/` altına yığılıydı; orası aynı zamanda cron loglarını
+(`var/log/`), dönem içi ölçüm hattı çıktılarını (`var/olcum/`) ve simülasyon JSON'unu tutuyor —
+yani hangi dosyanın hangi betikten çıktığı dizinden okunamıyordu.
+
+**Sonra:** `python/kalibrasyon/raporlar/` (10 dosya) ve `python/gerekce/raporlar/` (3 dosya),
+ikisinde de içerik dökümlü `OKUBENI.md`.
+
+**YOL SABİT YAZILMADI:** `_ortak.rapor_dizini(__file__)` betiğin kendi konumundan türetiyor ve
+dizini yoksa oluşturuyor. Gerekçe: betikler bu projede klasör değiştiriyor (`kohort_n_esik.py`
+aynı gün kalibrasyon → gerekçe taşındı); elle yazılmış yol o taşımada saparak çıktıyı yanlış
+klasöre yazardı.
+
+**ASIL KARAR — BU DİZİNLER GITIGNORE'DA DEĞİL.** `python/var/` ignore edilmiş durumda, yeni
+dizinler değil. Üç gerekçe: (i) dosyalar küçük, on üçü toplam ~43 KB; (ii) tezde geçecek
+tabloları taşıyorlar; (iii) **`t4_kohort_orani.csv`, `t4_genis.csv` ve `t4_medyan.csv`, üreticisi
+KAYBOLMUŞ bir betiğin tek kalan çıktısıdır** (`method.md` §7.2 — betik commit edilmediği için
+diskten gitti). Aynı kayıp bir kez daha yaşanmasın diye bu dosyalar artık izleniyor; uyarı
+`kalibrasyon/raporlar/OKUBENI.md`'ye ⚠ başlığıyla yazıldı.
+
+**Koşumla doğrulandı:** üç gerekçe betiği yeniden koştu ve `/app/gerekce/raporlar/` altına yazdı;
+kalibrasyon tarafında yol çözümlemesi `rapor_dizini()` doğrudan çağrılarak sınandı (iki betiğin
+tam koşumu 200 tekrar × 53 bin öğrenci olduğu için yol testi tercih edildi).
+
+**Yan bulgu — beyan edildi, düzeltilmedi:** `kohort_n_esik.py`, `gun_esik.py` ve `t2_esik.py`
+**hiç dosya yazmıyor**, yalnızca ekrana basıyor. `/olcum` kuralı açısından boşluk: tabloları
+tezde geçecekse kalıcı dosyaya yazmaları gerekir. İki `raporlar/OKUBENI.md`'ye ve `TODO.md`'ye
+not düşüldü; kullanıcı kararı beklemeden değiştirilmedi.
+
+### Sekiz betiğin istatistiksel yöntemi adlandırıldı ve formüllendirildi
+
+Kullanıcı isteği: *"kalibrasyon ve gerekçelerde hangi istatistik yönteminin kullanıldığını ismini
+ve basitçe formülünü de belirtmem gerekiyor ki tezde bahsedebilelim."*
+
+Her betiğin docblock'una **YÖNTEMİN ADI (tezde böyle anılacak)** bloğu eklendi: yöntemin Türkçe
+ve İngilizce adı, çekirdek formül, seçim ölçütü ve **NE DEĞİL** satırı. Toplu döküm
+`reports/method.md` **§4.3**'te (tezden doğrudan alınabilecek iki tablo + "kullanılmayan
+yöntemler ve niçin" tablosu); her satır betiğin kendi bloğuyla birebir, tek kaynak kod.
+
+| Betik | Yöntem | Seçim ölçütü |
+|---|---|---|
+| `dilim_esigi.py` | Kip sınıfı tutarlılığı (alt-örnekleme) | popülasyon tabanını geçme noktası |
+| `dilim_kayma.py` | Yarı-bölme vekil karşılaştırması | iki kestiricinin kesişimi |
+| `gun_esik.py` | Top-N küme örtüşmesi (alt-örnekleme) | hedef oran τ = 0,70 |
+| `t2_esik.py` | Tanı doğruluğu eşik taraması, sağ-sansür düzeltmeli | F1 tepesi |
+| `gun_ekseni.py` | Betimsel oran, şans düzeyine göre | — |
+| `kohort_n_esik.py` | Monte Carlo yeniden örnekleme | — (kısıt konmadı) |
+| `sinav_gunu_tetikleyici.py` | Karşı-olgusal yeniden koşum | — |
+| `ipf_sinav_gunu_elemesi.py` | Karşı-olgusal yeniden koşum + betimsel oran | — |
+
+**BEYAN EDİLEN ORTAK ÖZELLİK: sekizinin hiçbiri hipotez testi kurmuyor, p-değeri üretmiyor.**
+Hepsi yeniden örneklemeye ya da karşı-olgusal yeniden koşuma dayanıyor. Bu bilinçli: sorular
+*"fark anlamlı mı"* değil, *"karar kuralı hangi noktada değişiyor"* biçiminde kurulmuş. Savunmada
+"niye test yok" sorusu gelirse cevap budur ve §4.3'te yazılıdır.
+
+**Kullanılmayan yöntemler de gerekçeleriyle yazıldı** (hipotez testi · ROC/AUC · sağkalım modeli ·
+entropi/Gini · bootstrap güven aralığı) — bir yöntemin yokluğu, savunmada varlığı kadar sorulur.
+
+**Dört uyarı §4.3'e kondu:** (i) alt-örnekleme **yerine koymadan** yapılır, bootstrap değil;
+(ii) λ = n/(n+w) BLUP formülü yalnızca `MIN_FAZ_GOZLEM_ESIGI` içindir ve kategorik hedeflere
+**bilerek ödünç verilmedi**; (iii) yüzde farkları **puan** olarak verilir, yüzde değişimi değil;
+(iv) dairesel ölçüler düz çıkarmayla hesaplanmaz (22:00 ↔ 12:00 = **10 saat**, 14 değil).
+
+**Doğrulama:** sekiz betiğin tamamı docblock düzenlemesinden sonra çalıştırılabilirliği
+sınandı (import + `--help`); `php -l` karşılığı yetersiz olurdu.
+
+### İP-F'in gerekçesi betiğe taşındı — üç iddia doğrulandı, iki sayı düzeldi
+
+`python/gerekce/ipf_sinav_gunu_elemesi.py` (beş numaralı tablo). İP-F'in dayandığı sayılar
+kod yorumlarında ve sohbette duruyordu; `/olcum` kuralı gereği taşındı. **Kapsam dilim
+ekseni** — gün ekseninin karşılığı `gun_ekseni.py` TABLO 2-3'te, tekrarlanmadı.
+
+**DOĞRULANAN ÜÇ İDDİA**
+
+| İddia | Ölçüm |
+|---|---|
+| Sınav günleri dönemin %13,9'u (577.274 olay) | ✅ birebir |
+| Popülasyon dilimi **Gece → Öğleden sonra**'ya geçiyor | ✅ her iki sınav öncesi fazında da |
+| Fark **on saat** | ✅ `DILIM_BASLANGIC` üzerinden 22:00 ↔ 12:00 = 10 saat |
+
+`normal_hafta`'da dilim **değişmiyor** — etki tam olarak sınav öncesi fazlarında.
+
+**DÜZELEN İKİ SAYI**
+
+1. *"günlük ortalamanın **beş katı**"* → ölçülen **5,8 katı** (sınav günü 144.318 olay/gün,
+   diğer günler 25.097).
+2. **MODELİN GÖRDÜĞÜ PAY %13,9 DEĞİL %11,4.** %13,9 ham olay payıdır; dilim modelinin kendi
+   biriminde (ayrı öğrenci-faz-gün-dilim) düşen pay 91.718 / 801.771 = **%11,4**. Fark, sınav
+   gününde aynı dilimde arka arkaya yenilenen sayfaların tek birime inmesinden. **Tezde birim
+   düzeyi pay kullanılmalı** — karar birimler üzerinden veriliyor, olay satırları üzerinden değil.
+
+**F5 (sınav OLAYI kirletici değil) birim düzeyinde yeniden koşuldu:** materyal
+%16,1/%26,4/%27,7/%29,8, sınav olayı %17,6/%25,6/%25,3/%31,6 — en büyük fark **2,5 puan**.
+Plandaki dörtlüler (%13,4/%30,4/%26,8/%29,3 ↔ %13,0/%28,4/%28,3/%30,3) ham olay payıydı;
+mutlak sayılar birim tanımıyla değişiyor, **sonuç değişmiyor**. Filtrenin GÜNÜ eliyor olması
+(olayı değil) doğru tasarım.
+
+**Kirliliğin yönü ölçüldü:** sınav günü birimlerinin **%41,6'sı Gece** diliminde, diğer günlerde
+%24,7 (**+16,9 puan**); Öğleden sonra %30,8 → %18,0 (−12,8 puan). Yani "geceye kayık" iddiası
+niteliksel değil, nicel.
+
+**Betik üretimden İTHAL EDİYOR, kopyalamıyor:** birim tanımı `mesaj_zamanlamasi_dilim.birimleri_cikar()`,
+kip kuralı `_mod()`, dilim sınırları `dilim.py`. Üçü de elle yazılsaydı sapardı (CLAUDE.md:
+üç sapma, biri veri kaybı riskiydi). Her tabloda **NASIL HESAPLANDI** bloğu var (kullanıcı
+isteği): birim tanımı, payda, filtre semantiği.
+
+**Nerede:** `pipeline-v2.py`'nin `oznitelik_olustur()` docblock'u düzeltilmiş sayılarla ve
+betiğe atıfla güncellendi; `method.md` §9; `gerekce/OKUBENI.md`.
+
+### Sınav günü payı: iki sayı da doğruydu, kayıtlar hangisinin hangisi olduğunu karıştırdı
+
+**Çelişki:** `KARARLAR.md` ve `zamanlama-uygulama-listesi.md` sınav fazlarının payını
+**%27,2/%28,6** diye veriyor ve kaynak olarak `gerekce/gun_ekseni.py` TABLO 2'yi gösteriyordu;
+betik ise **%26,6/%27,7** basıyordu. `TODO.md` Z15/Z7 de %26,6/%27,7 diyordu.
+
+**Ölçüldü — ikisi de doğru, farklı kümelerin payı:**
+
+| Olay kümesi | ara_sinav_oncesi | final_oncesi |
+|---|---|---|
+| yalnız materyal | %27,2 | %28,6 |
+| materyal + sınav olayı ← **üretim (sürüm 3)** | **%26,6** | **%27,7** |
+
+**Nasıl oldu:** sayılar aynı gün sırayla üretildi. Z16(b) ölçüldüğünde gün modeli yalnızca
+materyal kullanıyordu ve betik onu takip ediyordu → %27,2/%28,6. Birkaç saat sonra Z16(c) ile
+model `mat_sin_birlestir()`'e geçti (`hesap_surumu` 3), betik yine onu takip etti → %26,6/%27,7.
+Yani kayıt yazıldığı an doğruydu, **aynı gün geçersizleşti.** Z16(b)'nin düzeltme anlatısı da bu
+yüzden ters okunuyordu ("birleştirmek %27,2 verir" sanılıyordu; birleştirmek %26,6 veriyor).
+
+**Düzeltme — geçmiş kayıt SİLİNMEDİ:** `KARARLAR.md`'deki parantezin altına "sonradan
+geçersizleşti, aynı gün" notu kondu (o günün gerçeğini anlatıyor, yeniden yazılmaz);
+`zamanlama-uygulama-listesi.md` bir durum belgesi olduğu için doğrudan güncellendi; `TODO.md`
+Z16(b)'ye ters anlatı uyarısı eklendi.
+
+**ASIL ÖNLEM BETİKTE.** TABLO 2 artık **iki payı da** basıyor — "pay (ÜRETİM: mat+sınav)" ve
+"pay (yalnız mat)" — ve hangisinin tezde geçeceğini çıktının içinde söylüyor. Docblock'a
+**NASIL HESAPLANDI** bloğu eklendi: `pay(faz) = sınav GÜNLERİNE düşen olay / o fazın tüm olayı`,
+birim tek olay satırı (öğrenci-gün değil), faz ataması `oznitelik_olustur()`'dan ve sınav gününün
+KENDİSİ "sınav öncesi" penceresinin içinde, pencere 2024/2'de 7 gün, filtre sınav GÜNÜNÜ eliyor
+sınav OLAYINI değil. CSV'ye de iki sütun birden yazılıyor.
+
+**Niçin betik düzeltildi, sadece kayıt değil:** tek sayı basan bir betiğe atıfla iki farklı sayı
+dolaşıma girmişti. İkisini yan yana basan betikte bu hata bir daha kurulamaz.
+
+### Sınav günleri `ogrenci_erisim_ozeti`'nde ELENMEYECEK — T3'teki bozulma kabul edildi
+
+Kullanıcı sorusu: *"sınav günlerindeki etkileşimi buradan da çıkarmak gerekiyor mu?"* Karar:
+**hayır** (iki seçenek sunuldu, 1. seçildi: değiştirme, sınırlılık olarak yaz).
+
+**Asimetri bir gözden kaçma değil, ilkesel.** Zamanlama modelleri *"mesajı NE ZAMAN
+göndereyim"* diye sorar — sınav günü verisi orada kullanılamaz, çünkü o günlerde hiçbir
+proaktif mesaj gitmiyor (`Phase::SinavGunu`), yani model üzerine asla hareket edilemeyecek bir
+deseni öğreniyordu. Tetikleyiciler *"öğrenci KOPUYOR MU"* diye sorar — sınav günü girişi
+**gerçek bir etkileşim kanıtıdır**; silmek, olmuş bir şeyi olmamış saymaktır. Bu, İP-F
+tartışmasında *"beyan edilmemiş tutarsızlık"* diye işaretlenen maddenin cevabıdır; o açık madde
+kapandı.
+
+**Elenseydi ne olurdu (TABLO 3):** 2.402 öğrencinin (%4,5) `son_erisim`'i NULL olur ve T1'in
+"hiç erişim yok" kümesine girerdi — sınav günü sisteme GİREN öğrenciye *"dönem başladı, hiç
+giriş yapmamışsınız"* denirdi. 11.086 öğrencinin (%20,7) `son_erisim`'i geriye kayardı (medyan
+2 gün, en çok 94); **2.702'sinde kayma ≥ 7 gün**, yani tek başına T2 eşiğini geçirirdi. İkisi de
+olgusal olarak yanlış mesaj.
+
+**KABUL EDİLEN BEDEL — ve ilk tahminden BÜYÜK çıktı.** Sohbette blok yaklaşımıyla yapılan ilk
+ölçüm T3 bozulmasını %5,2 bulmuştu. Betik üretim semantiğiyle (her gün değerlendirme, kayan
+pencereler) yeniden kurunca gerçek rakam **%11,2 öğrenci-gün / %14,2 ayrı öğrenci-hafta** çıktı
+— yaklaşık 2,7 katı. Sabit haftalık bloklar üretimi temsil etmiyor; **karar bu düzeltilmiş
+rakamla da korundu** (kullanıcıya bildirildi).
+
+| T3 tetiklenmesi | sınav günleri DÂHİL | HARİÇ | fark |
+|---|---|---|---|
+| öğrenci-gün | 116.824 | 103.766 | %−11,2 |
+| ayrı öğrenci-hafta | 53.333 | 45.782 | **%−14,2** |
+
+**Mekanizma ölçüldü, varsayılmadı.** Sınav günleri dönemin %13,9'u ama içinde bulundukları
+7 günlük pencerenin **%30,4 / %31,2'si**. Kaybolan tetiklenmelerin **%100'ü** `gecen_hafta`
+(%49,0) ya da `onceki_hafta` (%51,0) penceresinde sınav günü taşıyordu — yani kayıp dönem
+geneline yayılmıyor, tam olarak sınav günlerinin düştüğü yerde yoğunlaşıyor. Şişmenin yönü
+a priori belli DEĞİLDİ: `onceki_hafta`'daki şişme ikinci koşulu (gecen < onceki×0,50)
+kolaylaştırırken, `gecen_hafta`'daki şişme birinci koşulu kolaylaştırıp ikinciyi zorlaştırıyor.
+
+**Reddedilen ara çözüm:** yalnızca T3 için sınavsız üç ayrı sütun (`bu_hafta_sinavsiz` vb.).
+Aynı tabloda iki semantik taşımanın karmaşıklığı %14,2'lik kazancı karşılamıyor; üstelik "aynı
+tabloda iki sayım" bu projede sapma üretmiş bir desen.
+
+**Nerede:** ölçüm `python/gerekce/sinav_gunu_tetikleyici.py` (TABLO 1-3, CSV dönem adlı).
+Karar iki üreticiye de yazıldı: `DailyTriggerEvaluator::T3_DUSUS_ORANI` docblock'una "İKİNCİ
+BEDEL" bölümü, `ogrenci_erisim_ozeti.py`'nin `mat_sin_birlestir()` çağrısının başına
+**"BURAYA SÜZGEÇ EKLEMEYİN: T3'ü düzeltirken T1/T2'yi bozar"** uyarısı. `method.md` §7.3b.
+
+**Tezde raporlanacak:** *"T3 tetiklenmelerinin yaklaşık %14'ü sınav haftası sıçramasının
+komşuluğunda oluşan yapay yarılanmalardır."*
+
+### Gerekçe dosyaları arasına senkron kuralı kondu (`CLAUDE.md`)
+
+Kullanıcı tespiti: *"bazı değişkenleri değişken kararları dosyasında değerlendiriyoruz zaten."*
+
+**Teşhis:** `method.md` §7 bir **gelen kutusu** (teşhis: "bu sayının izini bulamadım"),
+`degisken_kararlari.md` bir **giden kutusu** (karar + kategori değişimi + tez metni). Madde
+birinden diğerine taşınmalı, ama §7'de geriye dönük işaret YOKTU — karara bağlanan madde
+`degisken_kararlari`'ya yazılıyor, §7'deki kaydı açıkmış gibi duruyordu.
+
+**Bedeli gerçekleşti:** §7.1 (`T3_DUSUS_ORANI`) ve §7.3 (`YANITSIZLIK_ESIGI_SAAT`) 2026-12-29'da
+karara bağlanmıştı; §7 iki gün boyunca ikisini de açık gösterdi ve **o hâlleriyle bir açık-madde
+listesine alıntılandılar** (§7.1 "kategori kararı bekliyor", §7.3 "gerekçe yazılmalı" diye —
+ikisi de yanlıştı). Simetrik hata: `degisken_kararlari`'nın (d) ve (e) maddeleri de kapandıkları
+hâlde "bekliyor" diyordu — (e) *"uygulama kararı bekliyor"* derken tasarım çoktan üretimdeydi ve
+adı geçen üç sabitin ikisi koddan silinmişti.
+
+**Kural (`CLAUDE.md`, yeni bölüm):** bir §7 maddesi ancak `degisken_kararlari.md`'ye bir madde
+yazılarak kapanır ve **iki dosya AYNI TURDA** işaretlenir — §7'de üstü çizilir, yerine tek
+satırlık `→ madde N` işareti kalır; "Açık maddeler" tablosu da aynı turda güncellenir.
+
+**Bu turda kapatılanlar:** §7.1 (→ madde 1, I → **D** tanımsal) · §7.3 (→ madde 3, D → **H**,
+gerekçe kadans tutarlılığı olarak yeniden yazılmış) · (d) kusur ortadan kalktı · (e) uygulandı
+ve üretimde.
+
+**Kategori dağılımı (§8) ikinci kez düzeltildi: I sınıfı 9 → 4.** Kalanlar `PASIF_ESIGI_GUN`,
+`GUNLUK_UST_SINIR`, `VARSAYILAN_SAAT`, `MIN_GOZLEM_ESIGI` — **hiçbiri tetikleyici eşiği değil.**
+§8'in "izi sürülemeyen dokuz maddenin ikisi doğrudan tetikleyici eşiği" cümlesi de düzeltildi;
+o cümle savunmada söylenseydi yanlış olurdu.
+
+### `method.md` borç listesi kodla hizalandı — dört madde bayattı
+
+Açık maddeler gözden geçirilirken `method.md` §7'nin dört maddesinin **koddaki gerçeği
+anlatmadığı** görüldü. KOD ESASTIR kuralı gereği doküman koda uyduruldu.
+
+| Madde | Dokümanda | Kodda | İşlem |
+|---|---|---|---|
+| §7.6 `DENEME_PENCERESI_GUN` / `FARK_ESIGI_SAAT` | açık borç, *"en kolay yükseltilebilir madde, veri zaten var"* | **sabitler SİLİNDİ** (2026-12-30) | borç **geçersiz** — konusu ortadan kalktı, önerdiği dairesel fark ölçümü gereksiz |
+| §7.7 `VARSAYILAN_SAAT` | 10:00, *"gün içi makul bir an"* | **12:00** (`MessageDispatchScheduler.php:62`) | değer düzeltildi; maddenin önerdiği çözüm (popülasyon kademesi) ZATEN uygulanmış, soru daraltıldı |
+| §7.8 `GENC_UST_SINIR` | 24, kategori **I**, *"keyfî kesme noktası"* | **25**, Arnett (2000, s. 469) atfıyla (`YasGrubu.php:63`) | **kapandı**, kategori **I → F** |
+| §7.14 `KISISEL_GUN_SAYISI` | "= 4" | **{normal 3 · vize 4 · final 4}** | başlık düzeltildi, **borç açık kaldı** (7 günlük pencerede türetildi, 14 günlük fazda kullanılıyor) |
+
+**Kategori dağılımı değişti:** izi sürülemeyen (I) sabit sayısı **9 → 5**. Üçü bu oturumda
+yükseldi ya da düştü (T4 oranı → C, `GENC_UST_SINIR` → F, iki sabit silindi), biri zaten
+bayattı. §8 tablosu ve §9 haritası da güncellendi.
+
+**Niçin kaydediliyor:** §8'in kategori dağılımı tezde doğrudan alıntılanacak bir tablo. "9 sabitin
+izi sürülemedi" cümlesi savunmada söylenseydi, dördü için yanlış olurdu.
+
+### `kohort_n_esik.py` `kalibrasyon/`'dan `gerekce/`'ye taşındı
+
+Kullanıcı kararı (üç seçenek sunuldu, 2. seçildi).
+
+**Niçin:** Z11 kuralı *"`kalibrasyon/` bir SABİT üretir ve koda elle taşınır; `gerekce/`
+yalnızca TABLO üretir ve koda hiçbir şey taşımaz"* diyor. Bu betik koda taşınan bir sabit
+üretmiyor — bir **n → karar uyuşmazlığı eğrisi** üretiyor ve ondan `KOHORT_MIN_N` çıkarılmadı
+(kısıt bilerek konmadı, bkz. `method.md` §7.10). Yani klasörü baştan beri yanlıştı; bugün
+kohort tanımı bölüm bazına geçerken fark edildi.
+
+**BİR YANLIŞ İDDİA DÜZELTİLDİ.** `kalibrasyon/OKUBENI.md`'nin tablosu bu betiği *"Ürettiği şey:
+T4 kohort eşiği · Nerede kullanılıyor: `DailyTriggerEvaluator` (PHP)"* diye yazıyordu. **İkisi
+de yanlıştı:** betik eşik üretmiyor ve PHP'ye hiçbir şey taşımıyor. T4 eşiğini belirleyen
+`T4_KOHORT_ORANI` = 0,50, **kayıp** `t4_kohort_orani.py`'den gelir (`method.md` §7.2). Satır
+kaldırıldı ve niçin kaldırıldığı OKUBENI'ye yazıldı — bu, projenin üç kez yaşadığı "elle
+yazılmış dizgi kaynağından sapıyor" sınıfının dördüncü örneğiydi.
+
+**Niçin silinmedi (silme seçeneği de masadaydı):** betiğin ürettiği sayılar
+(n = 20'de uyuşmazlık %6,6, en kötü %16,6; n = 200'de %2,3) **dört yerde alıntılanıyor** —
+`DailyTriggerEvaluator::kohortMedyanlariniHesapla()` docblock'u, bu dosya, `method.md` §7.10,
+`degisken_kararlari.md` madde 6 — ve bölüm kohortu kararının beyan edilmiş bedelini taşıyan tek
+kanıt o. `/olcum` kuralı gereği silinseydi bu dört alıntının da silinmesi gerekirdi. Doğrudan
+emsal: `t4_kohort_orani.py` da *"sonuçlar CSV'de duruyor"* diye commit edilmemişti, kayboldu ve
+borcu `method.md` §7.2'de HÂLÂ açık.
+
+**Taşımanın bedeli yok:** betik cron'da, `Makefile`'da, `olcum/` hattında ve hiçbir testte
+geçmiyor; `parent.parent` ile `python/` kökünü bulduğu ve derinlik değişmediği için yol kurulumu
+da değişmedi. Koşuldu, aynı sayıları üretti.
+
+**Ek olarak:** `gerekce/` sözleşmesi "numaralı tablo" olduğu için çıktıya `TABLO 1 — Kohort
+büyüklüğü ile T4 eşiğinin ölçüm hatası` başlığı eklendi; `gerekce/OKUBENI.md`'ye betiğin satırı,
+**ne zaman koşulması gerektiği** (yeni dönem verisi · `bolum_kodu` dolu veri — kohort artık bölüm
+olduğu için örnekleme bölüm İÇİ dağılımdan yapılmalı · minimum n kısıtı kararı) ve CSV
+yazmadığı notu girdi. Yol referansları dokuz yerde güncellendi.
+
+### T4 karşılaştırma kohortu BÖLÜM BAZINA geçti
+
+Kullanıcı kararı: *"kohort bölüm bazında olacak."*
+
+**Öncesi:** kohort havuzun tamamıydı — `DailyTriggerEvaluator` `findAllOgrenciNolar()` ile
+53.431 öğrenciyi alıp **tek bir medyan** hesaplıyordu (`SELECT ogrenci_no FROM ogrenci`,
+süzgeçsiz). **Sonrası:** medyan `bolum_kodu` başına hesaplanıyor
+(`kohortMedyanlariniHesapla()`), öğrenci kendi bölümünün medyanıyla karşılaştırılıyor.
+
+**Niçin:** T4'ün işi norm karşılaştırmasıdır (Münscher, Vetter ve Scheuerle, 2016 — sosyal
+referans noktası) ve "diğer öğrenciler" ifadesinin öğrenci için anlamlı olması gerekir. Program
+yükü, materyal hacmi ve sınav takvimi bölümden bölüme değişirken havuz medyanı farklı
+programları aynı çizgide ölçüyordu.
+
+**Bedeli — örneklem hacmi, BEYAN EDİLMİŞ risk.** `gerekce/kohort_n_esik.py` bölüm kohortu
+küçüldükçe medyanın savrulduğunu ölçüyor: n = 20'de medyanın %95 aralığı 8-73, tam popülasyon
+eşiğine göre **karar uyuşmazlığı** ortalama %6,6 (en kötü %16,6); n = 200'de %2,3, n = 1000'de
+%1,0. Kullanıcı itirazı değerlendirdi ve **üretimde bölüm listesi dolduğunda n'in binler
+mertebesinde olacağı** beklentisiyle kararı verdi. Bugünkü veritabanındaki bölüm kırılımı
+(YBS 25, diğerleri 12-17 kişi) 100 satırlık test verisinden geliyor, üretim hacmi değil.
+**Pilotta n küçük kalırsa uyuşmazlık tezde raporlanmalıdır.**
+
+**Mesaj metni değişmedi ve değişmesi de gerekmiyor:** T4 metni *"öğrenme materyalleriyle diğer
+öğrencilere kıyasla daha az etkileşimde bulunduğunuz fark edildi"* diyor
+(`TriggerMessageCatalog.php:296`) — kohortun hangi küme olduğunu söylemediği için cümle iki
+tasarımda da olgusal olarak doğru. "Bölümündeki" denseydi şablon sürümü yükseltilmek
+zorundaydı (Meta'da saklanan gövde kuralı).
+
+**BÖLÜMÜ BOŞ OLANLAR AYRI KOVA, SÜZÜLMÜYOR** (`BOLUMU_BILINMEYEN = '__bolum_yok__'`). 53.431
+satırın **53.331'inde `bolum_kodu` boş** — tarihsel erişim havuzu anonim geldi. Süzülseydi o
+öğrencilerin medyanı hesaplanamaz, ön koşul sağlanmaz ve T4 **sessizce kapanırdı**; yani
+bugünkü üretim davranışının tamamı kaybolurdu. Ayrı kova, bölüm bilgisi gelene kadar eski
+(havuz) davranışını korur ve kolon dolunca kendiliğinden boşalır. Anahtar boş dizgi DEĞİL:
+`bolum_kodu = ''` olan bir satır o kovaya sessizce karışmasın diye.
+
+**Koşum (salt okunur duman testi, 2026-12-31):** yedi kova oluştu ve her biri kendi medyanını
+aldı — `__bolum_yok__` n=53.331 medyan 29,0 (eşik 14,50) · YBS n=25 medyan 1177,0 (eşik 588,50)
+· SOS 1390,0 · BIL 1364,0 · HUK 1143,0 · IKT 1140,0 · TAR 1071,0. **Davranış değişikliği
+görünür:** test öğrencileri havuz eşiğinin (14,5) çok üstündeydi, kendi bölüm eşiklerinin
+(570-695) altına düşenler artık T4 alabilir.
+
+**Ölçümün geçerliliği daraldı (sınırlılık).** `T4_KOHORT_ORANI` = 0,50 taraması tek bir 53.431
+kişilik medyan üzerinden koşulmuştu. Oranın kendisi ölçeksiz olduğu için taşınıyor, ama o
+tablonun "tetiklenen pay / kaldıraç" sütunları bölüm kohortunda **birebir geçerli değil**.
+Bölüm bilgisi dolu bir dönem verisi gelince tarama bölüm bazında yeniden koşulmalı — not
+sabitin docblock'una ve `degisken_kararlari.md`'ye yazıldı.
+
+**Nerede:** `DailyTriggerEvaluator::kohortMedyanlariniHesapla()` + `BOLUMU_BILINMEYEN`,
+`OgrenciRepository::findBolumKoduByOgrenciNo()`, `tests/Service/KohortMedyaniTest.php`
+(11 test — ikisi tam da sessiz kırılma noktalarını koruyor: boş bölümlülerin süzülmemesi ve
+kovaların birleşmemesi).
+
+### `gun_tahmini_gecmisi` tek sürüme indirildi — sentetik dönem ve eski sürümler silindi
+
+Kullanıcı kararı: *"sentetik dönem satırlarını temizle, sadece sürüm 3 üzerinden gideceğiz."*
+
+**Silinen:** `(2027, 1)` sentetik dönemin 587.741 satırı + `hesap_surumu` 1 ve 2'nin
+2.244.102 satırı = **2.831.843 satır**. Kalan: **1.122.051** satır (sürüm 3, yalnızca
+`(2024, 2)`). `OPTIMIZE TABLE` sonrası `.ibd` **850 MB → 176 MB**.
+
+**Niçin sentetik dönem:** `(2027, 1)` satırları 750 gün kaydırılmış, sonradan üzerine yazılmış
+bir veri kümesinden üretildi (`method.md` §3.5) ve **gerçek bir dönem geçişi olarak
+kullanılamaz**. Tezde yalnızca `(2024, 2)` geçerliydi; tabloda durması "iki dönemlik veri var"
+izlenimi doğuruyordu.
+
+**Niçin eski sürümler:** sürüm 1 (sınav günleri dâhil) ve 2 (hariç, yalnız materyal) yöntem
+olarak **emekli**; üretim yalnızca sürüm 3'ü (sınav günleri hariç, materyal + sınav olayı)
+okuyor. Üç kuşağın yan yana durması, hangi satırın yürürlükte olduğunu
+`WHERE hesap_surumu = 3` yazmayı unutan her sorguda belirsizleştiriyordu.
+
+**ÖNCE DONDURULDU, SONRA SİLİNDİ.** `arsiv/gun_tahmini_gecmisi-surum-karsilastirmasi-20261231.md`:
+üç sürümün faz bazında tam gün sıralaması (1→2'de Cumartesi 1.→7.; 2→3'te Çarşamba↔Cuma),
+bireysel satır payı (%16,9 → %14,4 → %14,8) ve sıra bazında ham özet (74 satır).
+
+**Bedeli — geri alınamaz:** sürüm karşılaştırması artık tablodan **yeniden üretilemez**. Eski
+sürümleri geri getirmenin tek yolu `mesaj_zamanlamasi_gun_hibrit.py`'yi eski parametrelerle
+yeniden koşmaktır; `sinav_gunlerini_haric_tut` parametresi duruyor ama `mat_sin_birlestir()`
+artık koşulsuz çağrılıyor, yani sürüm 2 kodda mevcut değil.
+
+**`gerekce/gun_ekseni.py` buna göre notlandı** (kullanıcı kararı: *"2'yi yap"*): TABLO 3 ve 4
+sürümleri yan yana göstermek üzere yazılmıştı; artık tek sürüm gösteriyorlar. Betik
+**sadeleştirilmedi** — sürüm 4 geldiğinde karşılaştırma kendiliğinden geri gelsin diye kod
+olduğu gibi bırakıldı; yerine modül başlığına + iki docblock'a arşiv künyesine yönlendiren
+not kondu ve tek sürüm saptandığında **çıktıya da** aynı not basılıyor. Niçin not: altı ay
+sonra betiği koşturan biri boş karşılaştırma sütununu bir hata sanardı.
+
+### `saat_tahmini_gecmisi` tablosu arşivlendi
+
+`arsiv_saat_tahmini_gecmisi_20261231` olarak yeniden adlandırıldı — **veri silinmedi**
+(316.162 satır, 112 MB), yalnızca etkin şema adlarının dışına çıkarıldı.
+
+**Niçin:** tek yazıcısı emekli saat modeliydi; o model arşivlendi ve `pipeline-v2`'nin
+kullandığı modelleme yarısı da silindi, yani tablo artık **yazılamaz**. Canlı şemada
+`dilim_tahmini_gecmisi`'nin yanında durması hangisinin yürürlükte olduğunu belirsizleştiriyordu.
+
+**Niçin silinmedi:** üretimdeki `observed_time_window_*` değerlerini besleyen modelin
+çıktısı burada; tezde **yöntem karşılaştırmasının tek sayısal kanıtı** bu tablo. Eski yöntemin
+her öğrenci-faz için ne öngördüğü başka hiçbir yerde yok.
+
+**CSV dökümü alınmadı:** 30 MB'lık bir dosyayı izlenen `arsiv/` dizinine koymak orantısızdı.
+Yerine künye dosyası yazıldı (`arsiv/saat_tahmini_gecmisi-kunye-20261231.md`): niçin
+arşivlendiği, içerik tablosu (2024/2 ve 2027/1 için 160.293'er satır), yöntem dağılımı, şema,
+geri alma komutu — ve en önemlisi **`(2027, 1)` satırlarının sentetik olduğu uyarısı**
+(`method.md` §3.5): o satırlar 750 gün kaydırılmış, sonradan üzerine yazılmış bir veri
+kümesinden üretildi ve **gerçek bir dönem geçişi olarak kullanılamaz**. Tezde yalnızca
+`(2024, 2)` satırları geçerlidir.
+
+### Emekli saat modeli arşivlendi, `pipeline-v2`'nin modelleme yarısı silindi
+
+Kullanıcı kararı: *"emekli olanları kaldırmalıyız, kafa karıştırıyor."*
+
+**`mesaj_zamanlamasi_hibrit.py` → `arsiv/mesaj_zamanlamasi_hibrit-emekli-20261231.py`.**
+Silinmedi, arşivlendi: üretimdeki `observed_time_window_*` değerlerini 2026-12-31'e kadar o
+üretti ve tezde yöntem karşılaştırması için ne yaptığının okunabilir olması gerekiyor. Ama
+`python/` altında, üretimdeki `mesaj_zamanlamasi_dilim.py` ile **yan yana** durması okuyanın
+hangisinin canlı olduğunu ayırt etmesini engelliyordu. Ürettiği değerler ayrıca
+`saat_tahmini_gecmisi` tablosunda ve `yedek_saat_20261230` yedeğinde duruyor.
+
+**`pipeline-v2.py` 616 → 257 satır.** Modül hem VERİ (yükleme + öznitelik) hem MODEL
+(mixedlm/BLUP, cold start, Seçenek A/B) taşıyordu; modelleme yarısının **tek kullanıcısı**
+emekli modeldi. Denetim, üretimdeki dilim ve gün modellerinin buradan yalnızca şunları
+okuduğunu gösterdi:
+
+```
+TAKVIM_KAYITLARI · BAHAR_* · FAZLAR · MIN_GOZLEM_ESIGI
+veriyi_yukle() · mat_sin_birlestir() · oznitelik_olustur() · demografik_hazirla()
+tum_donem_kombinasyonlarini_bul()
+```
+
+Silinenler: `MIN_FAZ_GOZLEM_ESIGI` · `COLD_START_ALPHA` · `PRIOR_AGIRLIK_MANUEL` ·
+`icc_hesapla()` · `devamlilik_raporu()` · `rastgele_egim_icin_veri_yeterli_mi()` ·
+`model_kur_ve_tahmin_et_secenek_b()` · `_sabit_etki_terimlerini_sec()` ·
+`model_kur_ve_tahmin_et()` · `cold_start_tahmin()` · `ondalik_saat_to_hhmm()` · `main()`.
+`statsmodels` import'u da düştü — modülü import eden her betik biraz daha hızlı açılıyor.
+
+**`MIN_FAZ_GOZLEM_ESIGI`'nin üretimde olmadığı ayrıca doğrulandı:** cron'daki üç betiğin
+hiçbiri onu okumuyordu; kalan 8 atfın tamamı YORUMDU ve çoğu aslında `GUN_MIN_FAZ_GOZLEM_ESIGI`
+(= 10, **canlı**, gün modeli, üreticisi `kalibrasyon/gun_esik.py`) adlı **başka** bir sabite
+aitti. İki sabitin adı benzediği için karıştırılmaya müsait; gün modelinin docblock'u ikisinin
+"KASITLI olarak ayrı" olduğunu zaten kaydediyor (λ formülü sürekli/dairesel kestirim içindi,
+gün ise kategorik).
+
+**Doğrulama:** altı canlı betik + beş kalibrasyon + bir gerekçelendirme betiği import edildi,
+üretim betiği uçtan uca kuru koşuldu (577.274 olay elendi, 710.053 birim, 3 sapma adayı —
+temizlik öncesiyle birebir aynı), 163 PHP testi geçti.
+
+### Kalibrasyon betikleri `python/kalibrasyon/` altında toplandı
+
+`python/betikler/` klasörü ve kökteki üç kalibrasyon betiği tek yere taşındı. Eski→yeni eşleme
+(geçmiş kayıtlardaki eski adlar YERİNDE bırakıldı — onlar o günün gerçeği):
+
+| Eski | Yeni |
+|---|---|
+| `python/betikler/_ortak.py` | `python/kalibrasyon/_ortak.py` |
+| `python/betikler/dilim_esigi.py` | `python/kalibrasyon/dilim_esigi.py` |
+| `python/betikler/dilim_kayma.py` | `python/kalibrasyon/dilim_kayma.py` |
+| `python/betikler/gun_ekseni.py` | `python/gerekce/gun_ekseni.py` ← **ayrı klasör** |
+| `python/_sim_gun_esik.py` | `python/kalibrasyon/gun_esik.py` |
+| `python/_sim_kohort_n_esik.py` | `python/kalibrasyon/kohort_n_esik.py` ← *aynı gün ikinci kez taşındı, bkz. yukarıdaki kayıt* |
+| `python/t2_esik_kalibrasyonu.py` | `python/kalibrasyon/t2_esik.py` |
+
+**`_sim_` öneki kaldırıldı, çünkü yanıltıcıydı.** O önek *"geçici deneme"* demekti (betiklerin
+kendi ilk satırları böyle diyor) ve bu dosyaları geçici gösteriyordu — oysa **kategori B'deki
+canlı sabitlerin TEK ÜRETİCİSİ** onlar. TODO madde 3 bunu zaten *"kalıcı statüye alınmalı"*
+diye kaydetmişti.
+
+**Beş betik ise TAŞINMADI, SİLİNDİ** (aynı gün, kullanıcı kararı: *"kullanılmayanları kaldır"*):
+
+| Silinen | Niçin kullanılmıyordu |
+|---|---|
+| `_sim_n_esik.py` | `MIN_FAZ_GOZLEM_ESIGI`'yi üretiyordu — yalnızca **emekli** saat modeli okuyor |
+| `_sim_q_esik.py` | `Q_ORANI`'nı üretiyordu — sabit **tasarımdan çıktı** (harman yerine zincir) |
+| `_sim_faz_esik.py` | Sentetik öğrenci (999999001) senaryosu; hiçbir yerde atfı yok, çıktı da üretmiyordu |
+| `_sim_2572_gun.py` | Tek öğrenci (2572) teşhisi, eski hata ayıklama oturumundan |
+| `_sim_2572_gun_secenekc.py` | Aynısı, Seçenek C dalı için |
+
+**Bedeli beyan edilir:** `MIN_FAZ_GOZLEM_ESIGI`'nin λ türetmesi bir daha **koşulamaz**. Formül
+ve sonuç `method.md` §4.1'de korundu ve o bölüme "sabit artık üretimde değil, yalnızca yöntem
+karşılaştırmasında anılmalı" notu eklendi. `method.md` §7.15 (Q'nun bayat varsayımı) bu silmeyle
+**kapandı**; §3.5'teki bulgu ise korundu, çünkü Q'dan bağımsız olarak `(2027, 1)` döneminin
+sentetik olduğunu kanıtlıyor.
+
+**Klasöre `OKUBENI.md` kondu:** hangi betik hangi sabiti üretir, nerede kullanılır, hangi dört
+anda koşulur, ve "elle taşınan değer = sapma riski" prosedürü.
+
+**İKİ TÜR, İKİ KLASÖR** (kullanıcı kararı): ayrım belgede değil **dizin yapısında** duruyor.
+
+| Klasör | Ne üretir | Çıktısı nereye | Riski |
+|---|---|---|---|
+| `python/kalibrasyon/` | bir **sabit** (beş betik) | koda **elle taşınır** | sistemi **değiştirir** |
+| `python/gerekce/` | numaralı **tablo** (`gun_ekseni.py`) | tez metnine | koda hiçbir şey, **bozamaz** |
+
+Niçin dizinde: bir gerekçelendirme betiğini koşturmak hiçbir şeyi bozamaz; bir kalibrasyon
+betiğinin çıktısını koda taşımak **davranış değiştirir**. İkisinin aynı klasörde durması bu
+asimetriyi gizliyordu. Her iki klasöre birer `OKUBENI.md` kondu.
+
+**BAĞIMLILIK YÖNÜ `gerekce → kalibrasyon`:** `_ortak.py` kalibrasyon tarafında kaldı ve
+`gun_ekseni.py` onu oradan import ediyor. Kopyalanmadı (iki kopya bu projede üç kez sapmıştır)
+ve köke taşınmadı (kök üretim betikleriyle dolu; kalibrasyon yardımcısını oraya koymak onları
+karıştırırdı).
+
+### `kalibrasyon/gun_esik.py` ÖLÜYDÜ — onarıldı, sabit yeniden üretildi
+
+Betik `AttributeError: module 'mesaj_zamanlamasi_gun_hibrit' has no attribute 'FAZ_TOP_N'` ile
+düşüyordu: gün modelinde `FAZ_TOP_N` → `KISISEL_GUN_SAYISI` olarak yeniden adlandırılmıştı (o
+modülün docblock'u *"eski FAZ_TOP_N"* diyerek kaydediyor) ama kalibrasyon betiği
+güncellenmemişti.
+
+**Niçin önemli:** bu betik `GUN_MIN_FAZ_GOZLEM_ESIGI = 10`'un **tek üreticisi**. Yani canlı bir
+sabit, üreticisi koşmaz hâldeyken savunuluyordu — `method.md` §7.9'daki kayıp betik borcuyla
+aynı sınıf. (Düzeltme sırasında kendi hatamı da buldum: bu betiğin `KISISEL_GUN_SAYISI`'nı
+ürettiğini söylemiştim; tersine, onu GİRDİ olarak okuyor.)
+
+Onarım tek satırdı. Koşuldu ve **sabiti yeniden üretti**: üç fazda da hedef örtüşme %70 için
+`n_eşik = 10`. Ayrıca popülasyon taban çizgisini ilk geçen n: normal_hafta 3, ara sınav 6,
+final 5 — yani bireysel veri az gözlemde bile popülasyonu geçiyor ama %70 güvene ancak 10'da
+ulaşıyor.
+
+`gun_ekseni.py`'de bir kusur daha kapandı: CSV dosya adı dönem içermiyordu, ikinci bir dönem
+koşumu ilkinin üstüne yazacaktı. Artık `gun_ekseni_2024_2.csv`.
+
+### Gün modeli de sınav OLAYLARINI dâhil ediyor (sürüm 3) — tutarsızlık bendendi
+
+`mesaj_zamanlamasi_gun_hibrit.py` yalnızca `materyal_erisim_log` kullanıyordu
+(`veriyi_yukle`'nin `sin` çıktısını atıyordu). Artık `mat_sin_birlestir()` ile materyal + sınav
+olaylarını birleştiriyor; `gun_tahmini_gecmisi.hesap_surumu` **3**'e çıktı.
+
+**Bu bir gözden kaçmaydı, karar değil — ve kaçıran bendim.** Tablo:
+
+| Betik | Birleştiriyor mu | Ne zamandır |
+|---|---|---|
+| `ogrenci_erisim_ozeti.py` → T1–T4 | ✅ | öteden beri |
+| `mesaj_zamanlamasi_hibrit.py` (eski saat, emekli) | ❌ | öteden beri |
+| `mesaj_zamanlamasi_dilim.py` (yeni dilim) | ✅ | **2026-12-30'da kayıtsız eklendi** |
+| `mesaj_zamanlamasi_gun_hibrit.py` (gün) | ❌ → ✅ | 2026-12-31'de düzeltildi |
+
+Eski saat modeli de birleştirmiyordu; dilim modelini yazarken birleştirmeyi getirdim ama ne
+kaydettim ne gün modeline taşıdım. Üç gerekçe düzeltme yönünü gösteriyor: (i)
+`mat_sin_birlestir()`'in KENDİ docblock'u onun *"zamanlama modeli için"* yazıldığını söylüyor;
+(ii) tetikleyicileri besleyen `ogrenci_erisim_ozeti.py` öteden beri birleştiriyor; (iii) iki
+eksen aynı mesajı besliyor, farklı olay kümesi kullanmaları savunulamazdı. `KARARLAR.md`'de
+aksine bir karar yok.
+
+**Etkisi önce ölçüldü — isabet için değil TUTARLILIK için yapıldı.** Sınav olaylarının hafta
+günü dağılımı materyal erişiminkiyle neredeyse aynı:
+
+| Gün | Materyal | Sınav | Fark |
+|---|---|---|---|
+| Pazartesi | %15,5 | %13,9 | −1,6 |
+| Cuma | %20,2 | %19,7 | −0,5 |
+| Cumartesi | %7,9 | %9,2 | +1,3 |
+| Pazar | %8,0 | %9,5 | +1,5 |
+
+En büyük fark **1,6 puan**, sınav olayları birleşik kümenin **%9,2'si**. Dilim ekseninde F5'in
+bulduğunun aynısı — "sınav olayları kirletici değil" hipotezi gün ekseninde de doğrulandı.
+
+**Üç kuşak yan yana duruyor** (2024/2, 1.122.051 satır × 3):
+
+| Sürüm | Tanım | Bireysel satır payı |
+|---|---|---|
+| 1 | sınav günleri DÂHİL, yalnızca materyal | %16,9 |
+| 2 | sınav günleri hariç, yalnızca materyal | **%14,4** |
+| 3 | sınav günleri hariç, **materyal + sınav** | **%14,8** |
+
+1 → 2 bireyselliği düşürdü (daha az öğrenci eşiği geçiyor), 2 → 3 **bir miktar geri kazandırdı**
+(+0,4 puan, 161.702 → 165.559 satır) — İP-F'in bedelinin tersi, beklenen yönde.
+
+**BEKLEMEDİĞİM SONUÇ: sürüm 3, `normal_hafta`'yı da değiştirdi.**
+
+```
+sürüm 1-2 : Pazartesi · Salı · Çarşamba · Cuma  · Perşembe · Cumartesi · Pazar
+sürüm 3   : Pazartesi · Salı · Cuma     · Çarşamba · Perşembe · Cumartesi · Pazar
+```
+
+Çarşamba ile Cuma yer değiştirdi ve bu **3. sırada**, yani `KISISEL_GUN_SAYISI = 3`'ün içinde —
+kişiselleştirilen sıralardan biri. Sınav GÜNLERİNİN çıkarılması normal haftayı etkilemiyordu
+(o günler tanım gereği sınav fazlarında), ama sınav OLAYLARININ eklenmesi etkiliyor: sınavlar
+dönem boyunca, normal haftalar dâhil çözülüyor. Daha önce *"normal_hafta değişmez"* derken
+yalnızca sınav günü filtresini kastediyordum; olay birleştirmesi için geçerli değil.
+
+**Üretim çıktısı** (ara sınav öncesi ilk hedef gün): Cumartesi 38.508 → Cuma **40.656**.
+Sıralama sürüm 2'deki gibi `Cuma · Perşembe · Çarşamba · Salı · …`; olay birleştirmesi sınav
+fazlarının sırasını değiştirmedi, yalnızca normal haftanınkini.
+
+**Ölçüm betiği de hizalandı:** `python/gerekce/gun_ekseni.py` artık birleştiriyor (ölçüm,
+üretimin gerçekte ne gördüğünü ölçmeli) ve TABLO 4'te **1→2** ile **2→3** farkları ayrı ayrı
+raporlanıyor, böylece hangi değişikliğin ne getirdiği karışmıyor.
+
+### Sapma bildirimi yazıldı (İP-E) — "ezme yerine öneri"nin ikinci yarısı tamamlandı
+
+Gözlem beyanı sessizce ezmiyordu ama yerine konan ÖNERİ de yoktu: ölçüm hesaplanıyor, kolona
+yazılıyor ve beyanı olan herkes için yok sayılıyordu. Artık sistem **bir kez soruyor**.
+
+**Mesaj, Günlük Kontrol'ün ÜÇÜNCÜ VARYANTI.** Ayrı bir gönderim değil — o gün zaten gidecek
+mesajın yerine geçiyor: aynı gün, aynı saat, aynı URL butonu. **Ek mesaj yok, haftalık yük
+değişmiyor.** Seçimde sapma önceliklidir: övgü/düz her gözlem gününde tekrarlanıyor, sapma
+dönem başına en fazla iki kez gidiyor ve zamana duyarlı.
+
+**Yanıt yolları doz desenine birebir benzer:** dilim adı yazmak = evet, `"kalsın"` = hayır,
+yanıt vermemek = geçerli bir cevap. Buton yok — e-kampüs butonu `URL` tipinde ve WhatsApp bir
+şablonda URL ile hızlı-yanıt butonunu karıştırmaya izin vermiyor; "Kalsın" butonu koymak günlük
+mesajın asıl işini feda etmek olurdu.
+
+**Durum makinesi** (`zaman_guncelleme_durumu`): `yok → onerilecek → soruldu → {yok | reddedildi}`.
+Tüm gerekçeler `App\Enum\ZamanGuncellemeDurumu`'nde. Üç kolon: durum · reddedilen öneri
+(`zaman_onerisi_dilim`) · tavan sayacı (`zaman_onerisi_sayisi`).
+
+**Bilerek kurulan asimetri:** kabul eden ve açıkça reddeden öğrenciye tekrar sorulabilir, hiç
+yanıt vermeyene ASLA. İkisi de katılım sinyali — reddeden okudu, düşündü, cevap verdi; sessiz
+kalanı tekrar dürtmek bu yeniden tasarımı doğuran şeyin ta kendisi olurdu.
+
+**Mesafe kapısı KALDIRILDI.** Önce "ret yalnızca KARŞI dilime geçince yeniden kurulsun"
+(çevrimsel mesafe 2) önerilmişti; dönem içi kaymanın %34,0'ının komşu dilime olduğu ve büyük
+kısmının kestirim gürültüsü sayıldığı ölçümüne dayanıyordu (plan §3.4). **Vardiya senaryosunda
+çürüdü: Sabah ↔ Gece mesafesi 1'dir** (Gece 22:00–09:00 olduğu için saat ekseninde komşu), yani
+kapı gündüz/gece vardiyası arasında dönen öğrenciyi — en çok ihtiyacı olanı — hiç sormamaya
+mahkûm ederdi. Sınırı artık yalnızca tavan koyuyor.
+
+**Tavan: dönem başına 2 soru**, sonuçtan bağımsız, her soruda artar. Kalibre edilmiş eşik
+DEĞİL, beyan edilmiş etik tavan (kategori H): eşik isabet için ayarlanır, tavan en kötü durumu
+sınırlar. Tezde *"hiçbir öğrenciye dönemde ikiden fazla sorulmamıştır"* diye raporlanır.
+**Tavanı güvenli kılan şey İP-H'dir** — iki kez kabul edip üçüncü kez sapan öğrenciye sorulmaz
+ama yetenek her Günlük Kontrol mesajında ilan edildiği için dilimini kendi yazabilir. Kalıcı
+ilan olmasaydı tavan sessiz bir yoksunluk üretirdi; sıralamayı bu yüzden tersine çevirip İP-H'yi
+önce yaptık.
+
+**İş bölümü:** Python birim sayısını bilir (eşik), PHP beyanı bilir (karşılaştırma). Python ADAY
+işaretler, **PHP gönderim anında YENİDEN DOĞRULAR** — öğrenci bayrak yazıldıktan sonra M1'den
+yeniden beyan etmiş olabilir. Bayatsa durum sessizce kapatılır ve **tavan sayacı harcanmaz**
+(`sapma_bayati_kapatildi` sayacı).
+
+**"Önce gönder sonra kaydet":** durum `soruldu`'ya ve sayaç 1'e, mesaj GERÇEKTEN gittikten sonra
+geçer (`DispatchScheduledMessagesCommand`). Zamanlama anında yapılsaydı gönderilemeyen bir mesaj
+öğrencinin iki sorusundan birini harcardı.
+
+**Python'un yazma kuralı dar:** yalnızca iki geçiş yapar — `yok → onerilecek` ve
+`reddedildi → yok`. **`soruldu`'ya ASLA dokunmaz.** Dokunsaydı, her gece sıfırdan koştuğu için
+"bir kez sorulur" kuralı her gece sıfırlanır ve sistem aynı soruyu her hafta sorardı.
+
+### Sapma bayrağı beyanla karşılaştırmıyordu — düzeltildi
+
+`mesaj_zamanlamasi_dilim.py`'deki `sorma_onerisi` bayrağı yalnızca *"≥ SORMA_MIN_BIRIM birim +
+bireysel kademe"* diyordu; anlamı **"sorulmaya DEĞECEK kadar verisi var"** idi, "sorulması
+GEREKİYOR" değil. Raporlanan 10.615 sayısı bu yüzden **aday havuzuydu**, sorulacak öğrenci
+sayısı değil.
+
+Dört koşula çıkarıldı (+ beyan VAR + gözlenen dilimden FARKLI): **10.615 → 3 öğrenci**, daha
+önce elle SQL ile bulunan sayıyla birebir. `Değişken` beyanı sapma üretmez — öğrenci "beni bir
+dilime sabitleme" demiştir, çelişecek bir dilim yoktur.
+
+**Yanında sessiz bir tuzak kapandı:** PHP enum'u `Öğle`, `dilim.py` ise `Öğleden sonra` diyor
+(enum değerini değiştirmek migration + mevcut satırların dönüşümü demekti, bkz. o enum'un
+docblock'u). Karşılaştırma dizgi üzerinden yapıldığı için eşleme olmasaydı **"Öğle" beyan eden
+her öğrenci sürekli sapma sanılır** ve her hafta gereksiz soru üretilirdi.
+
+### Günlük Kontrol şablonları `_v4`/`_v5` Meta'ya yüklendi — onay bekliyor
+
+Self-servis notunun iki ekseni birden duyurması için gövdeler değişmişti; proaktif şablon metni
+yalnızca kodda değiştirilemediğinden (gönderilen gövde Meta'da saklanır) sürüm yükseltmesi
+gerekiyordu. Altı şablon gönderildi, hepsi **PENDING**:
+
+| Şablon | Meta id |
+|---|---|
+| `gunluk_kontrol_duz_v4_gy` | 1532225569976224 |
+| `gunluk_kontrol_duz_v4_yy` | 1908783566820408 |
+| `gunluk_kontrol_duz_v4_iy` | 1759442915782080 |
+| `gunluk_kontrol_ovgu_v5_gy` | 1474053124415744 |
+| `gunluk_kontrol_ovgu_v5_yy` | 1963967524967974 |
+| `gunluk_kontrol_ovgu_v5_iy` | 1192446556523646 |
+
+**Gönderim öncesi dört denetim yapıldı** (silinen ad 4 hafta kilitli, geri dönüşü pahalı):
+jeton salt-okunur bir GET ile sınandı (HTTP 200) · altı adın **hiçbiri** Metada yoktu, yani
+çakışma ve kilit riski yok · tavan 107 + 6 = **113 / 250** · altı gövde tek tek okundu
+(`{{1}}` parametresi, `Ahmet` örneği, `URL:E-kampüs'e git` butonu).
+
+Şablonlar `--name` ile **tek tek** gönderildi; toplu koşum JSON'daki 108 şablonun tamamını
+deneyip mevcut olanlardan hata yığını üretirdi.
+
+**AÇIK PENCERE:** kod artık `_v4`/`_v5` adlarını kullanıyor ama Meta onayı gelmedi. Bu arada
+Günlük Kontrol kanalı gönderim yaparsa Meta şablonu tanımaz ve dispatcher hata loglar. Risk
+düşük (telefonu olan 10 öğrenci, kuyruk boş) ama pencere onay gelene kadar açık.
+
+**Eski sürümler SİLİNMEDİ:** `gunluk_kontrol_duz_v3_*` ve `gunluk_kontrol_ovgu_v4_*` APPROVED
+olarak duruyor. Silmek adı 4 hafta kilitler ve yetim şablonun maliyeti yok — bırakılıyorlar.
+
+### Form etiketi ↔ ayrıştırıcı sapması GERÇEKLEŞTİ (T4), aynı gün yakalandı
+
+Form etiketleri tasarımla hizalanırken (`Sabah (06:00–12:00)` → `(09:00–12:00)`,
+`Gece (22:00 sonrası)` → `Gece ve erken sabah (22:00–09:00)`)
+`PreferredStudyTime::fromAnketEtiketi()`'nin `match` bloğu **güncellenmedi**: formun beş
+etiketinden **ikisi çözülemez** hâle geldi. İçe aktarımda alan `NULL` kalır, yalnızca bir uyarı
+sayacı artar — **öğrencinin beyanı sessizce kaybolur.** 2026-12-08'de bir kez yaşanmış hatanın
+birebir aynısı; `zamanlama-uygulama-listesi.md` T4 tam bunu öngörüyordu.
+
+**Bekçi testi vardı ve KAÇIRDI.** Test yalnızca ESKİ etiketleri sayıyordu, bu yüzden form
+değişince de yeşil kaldı. Örnek bir etiketi çivilemek yetmiyor.
+
+**Düzeltme:** güncel etiketler eklendi (eskiler geriye dönük içe aktarım için korundu) ve test
+artık formun **beş etiketinin tamamını** sayıp `assertCount` ile enum sayısına bağlıyor — yeni
+bir dilim eklenip etiket tablosu unutulursa da düşüyor.
+
+**Ders:** bekçi testi **örnekleme yapmamalı, kümenin tamamını saymalı.** T3'ün iki bekçisi
+(PHP'de dört başlangıç saati, Python'da kolon sağlaması) dört değerin tamamını saydığı için
+kaçmadı; T4'ünki saymadığı için kaçtı.
+
+### Doz beyanı yoksa Günlük Kontrol BEKLER — varsayılana düşülmez (Z6b kapandı)
+
+`weekly_hours_available` boşken `kisisellestirilmisGunListesi()`'ndeki `array_slice` hiç
+çalışmıyor ve liste yedi gün kalıyordu: beyanı olmayan öğrenci Günlük Kontrol mesajını **her
+gün** alıyordu. Bu **kimsenin verdiği bir karar değildi** — "kırpma yoksa kırpma" davranışının
+yan ürünüydü. Artık doz boşsa gün listesi **boş** dönüyor, kanal bekliyor.
+
+**Niçin varsayılan bir sayı DEĞİL.** Aynı soru T0'da zaten sorulmuş ve cevaplanmış
+(`SendTanitimCommand`): *"beyan yoksa dürüst bir söz kurulamaz (kod `null`'ı fiilen 7 gün
+sayıyor, bkz. MessageDispatchScheduler) … bu yüzden gönderim engellenir, varsayılana
+düşülmez."* O yorumu yazan kişi yedi günlük yan ürünü **bilerek devralmamış**; Günlük Kontrol
+kanalı o ilkeyle tutarsızdı. Üstelik `bugunGozlemGunuMu()`'nun kendi gerekçesi de aynı şeyi
+söylüyordu: *"liste boşsa/yoksa `false` döner … burada 'her gün' varsayımı yanlış bir sıklığa
+yol açardı."* Boş doz tam olarak o varsayımı üretiyordu.
+
+Z6b bu yüzden **yeni bir sabit eklemeden** kapandı: varsayılan yoktur, `NULL` bir tercih değil
+**boru hattı durumudur** ("anket henüz içe aktarılmadı ya da çözülemedi") ve sıklık beyanı
+geldiğinde kendi kendine düzelir. Anket Soru 5 **zorunlu** işaretlendi; formda ayrıca
+*"Yanıtlanmadan günlük hatırlatma mesajları başlamaz"* yazıyor.
+
+**Öğrenci tedavisiz kalmaz, doğrulandı:** T1–T4 dozdan **bağımsızdır** (`hedefZamanBugun()` gün
+listesine hiç bakmaz — testle çivilendi), yani yönlendirme mesajları gitmeye devam eder; duran
+yalnızca günlük hatırlatma kanalıdır. T0 kapısı da zaten yukarıdadır: beyanı olmayan öğrenciye
+tanıtım mesajı bile gönderilmez, yani pilot o öğrenci için başlamaz.
+
+**Sessiz kalmaz:** `doz_yok_atlandi` sayacı + `logger->warning`. Ayrı sayaç şart, çünkü
+`bugunGozlemGunuMu()`'nun `false`'u ile bu `false` AYNI ŞEY DEĞİL — biri "bugün onun günü
+değil", diğeri "cevabı elimizde yok". İkincisi takılı kalırsa öğrenci dönem boyunca hiç günlük
+mesaj almaz ve ayrı sayaç olmadan bu, gündelik gürültünün içinde kaybolurdu.
+
+**Kolon `NOT NULL` YAPILMADI:** `NULL` anlam taşıyor. Nöbetçi değer koymak ayrımı yok ederdi —
+bu oturumda dördüncü kez aynı karar (`null` ≠ `[]` veto, `yanit_tipi = NULL` ≠
+`serbest_metin`, `preference_set_at`).
+
+**Bugün sıfır öğrenciye dokunuyor:** dozu boş olan 53.420 öğrencinin hiçbirinin telefonu yok ve
+kanal telefonsuzu zaten atlıyor; telefonu olan 10 öğrencinin tamamının beyanı var. Gizli bir
+varsayılandı, pilotta patlayacaktı.
+
+### Veto kapsamı karara bağlandı: hangi kanal süzülür, hangisi süzülmez
+
+Çalışılamayan günler (anket Soru 6) **tüm proaktif kanalları** değil, yalnızca ikisini süzüyor:
+
+| Kanal | Veto | Gerekçe |
+|---|---|---|
+| `GunlukKontrol` | ✅ | *"bugün çalışma günlerinden biri"* — doğrudan o günü hedefliyor |
+| `M1` / `Variant` (T1–T4) | ✅ | Yönlendirme mesajı, çalışma gününü hedefliyor |
+| `Reminder` (72 saat) | ❌ | Zaten gönderilmiş bir mesajın takibi; **72 saatlik çapası** var, kaydırmak kadansı ve tek-seferlik mantığı bozar |
+| `SinavGunu` | ❌ | Sınav o gün — öğrenci çalışmaya değil **sınava** uğurlanıyor |
+
+Son iki satır olmadan "veto = tüm proaktif kanallar" demek, sınav günü *"iyi şanslar"*
+mesajını da öldürürdü. Formdaki söz buna göre **daraltıldı**: *"İşaretlediğiniz günlerde ders
+çalışma hatırlatması gönderilmez."*
+
+### Tetikleyici ötelenmez, ATLANIR — ve ikisi aynı sonucu verir
+
+Vetolu güne denk gelen T1–T4 o gün **zamanlanmaz**; ileri tarihli kuyruk satırı YAZILMAZ.
+
+**Niçin öteleme değil:** kuyrukta `target_at <= NOW()` olan satır sorgusuz gönderiliyor,
+bayatlık muhafızı yok — jeton yenilendiğinde **5 gün gecikmiş bir mesaj** bu yüzden gitmişti.
+Pazartesi *"bir süredir görünmüyorsun"* diye hesaplanan bir mesajı çarşambaya ertelemek,
+aradaki erişimi hiç görmeden eski gerekçeyle göndermek olurdu.
+
+**Atlamak zaten "ilk uygun gün" demek.** Tetikleyiciler her gece sıfırdan hesaplanıyor, atlanan
+tetikleyici haftalık sayacı TÜKETMİYOR ve `sent_message_log`'a satır yazmıyor; koşul hâlâ
+geçerliyse o haftanın ilk uygun gününde kendiliğinden düşüyor.
+
+**Doğrulandı — tetikleyici kaçmıyor:** (i) tetikleyiciler pazartesiye bağlı değil, haftalık
+tavan yalnızca SAYI sınırı (`< 1`); (ii) T4'ün kontrol penceresi tek gün değil **tam bir hafta**
+(`intdiv(gün,7)+1`, hafta 4/8/12); (iii) form en fazla 6 gün veto verdiği için **her haftada en
+az bir uygun gün garanti**. Üçü birlikte kontrol noktasının kaçmasını yapısal olarak imkânsız
+kılıyor — formun "en fazla 6 gün" doğrulaması bu yüzden dekoratif değil (testle çivilendi).
+
+**Kabul edilen sonuç:** öğrenci bu arada erişirse koşul ortadan kalkar ve mesaj HİÇ gitmez.
+Doğru davranış budur, ama ölçümde *"koşul hiç sağlanmadı"* vakasından ayırt edilemez — bu
+yüzden `vetolu_gun_atlandi` sayacı tutuluyor.
+
+### Gün vetosu uygulandı (İP-D2)
+
+`student_profile.calisilamayan_gunler` JSON. **`null` ile `[]` aynı şey değil:** `null` = Soru 6
+yanıtlanmadı, `[]` = "Kısıtım yok" işaretlendi (**beyan edilmiş kategori**).
+
+**Süzgeçte sıra önemli:** önce veto çıkarılır, SONRA doza göre kırpılır. Ters sıra sessiz bir
+hata üretirdi — doz 3 + listenin ilk günü vetoluysa öğrenci 3 gün beyan edip 2 gün mesaj
+alırdı. Veto önceliklidir; uygun küme dozdan küçükse **doz kapanır** (`min(doz, 7 − veto)`).
+Yedi günün tamamı vetoluysa **veto yok sayılır** (doz zorunlu, veto isteğe bağlı) + uyarı.
+
+Anket içe aktarımı üç doğrulama kuralı uyguluyor, üçü de **sayaç + uyarı** üretiyor: "Kısıtım
+yok" + gün çelişkisi · yedi günün tamamı · tanınmayan gün adı. Gün adları
+`MessageDispatchScheduler::GUN_ADLARI` ile birebir aynı olmak zorunda — süzme `array_diff` ile
+yapıldığı için tek harf sapması vetoyu **sessizce** etkisiz kılardı.
+
+**Self-servisi yok, bilinçli:** yedi gün buton olamaz ve çoklu serbest metin ayrıştırmak tek
+kelimelik eşleşmenin güvenliğini kaybettirir. Sınırlılık olarak beyan edilir.
+
+### Sınav günleri gün modelinden de çıkarıldı — ve sıralama TERSİNE döndü (uygulandı)
+
+Ölçüm yapıldı, koşuldu, üretime alındı. Sınav öncesi fazlarının gün sıralaması:
+
+| Faz | Öncesi (sıra 1–4) | Sonrası (sıra 1–4) |
+|---|---|---|
+| ara_sinav_oncesi | **Cumartesi** · Cuma · Pazar · Perşembe | **Cuma** · Perşembe · Çarşamba · Salı |
+| final_oncesi | **Cumartesi** · Cuma · Pazar · Perşembe | **Cuma** · Perşembe · Çarşamba · Salı |
+| normal_hafta | değişmedi | sınav günleri tanım gereği o fazda değil |
+
+**Cumartesi 1. sıradan 7. sıraya düştü.** `KISISEL_GUN_SAYISI['ara_sinav_oncesi'] = 4` olduğu
+için kişiselleştirilen ilk dört sıranın TAMAMI değişti. Üretimde ölçülen etki:
+
+| Ara sınav öncesi, **ilk hedef gün** | Eski | Yeni |
+|---|---|---|
+| Cumartesi | **38.508 öğrenci** | 1.220 |
+| Cuma | 4.139 | **41.030** |
+
+Dikkat: `Phase::SinavGunu` yalnızca o dört TARİHTE mesajı engelliyor, tüm cumartesilerde değil.
+Yani eski sıralama, fazın DİĞER cumartesilerini hedefliyordu — ve o günler yalnızca iki sınav
+cumartesisinin ortalamayı şişirmesi yüzünden yoğun görünüyordu. Düzeltme bu yüzden gerçek.
+
+**Bedeli (ölçüldü, kabul edildi):** olayların %14,4'ü elenince daha az öğrenci
+`GUN_MIN_FAZ_GOZLEM_ESIGI = 10` eşiğini geçiyor — bireysel satır payı **%16,9 → %14,4**,
+popülasyon payı %60,1 → %64,8. Yani sıralama temizlendi ama kişiselleştirme kapsamı biraz
+daraldı. Daha doğru bir sıralamanın daha az öğrenciye ulaşması, yanlış bir sıralamanın daha
+çoğuna ulaşmasına yeğdir.
+
+**T1 tuzağı da kapatıldı:** `gun_tahmini_gecmisi`'ye `hesap_surumu` kolonu eklendi (birincil
+anahtara dâhil, mevcut satırlar geriye dönük `1` işaretlendi). Varlık kontrolü, `DELETE` ve
+Seçenek C önsel sorgusunun üçü de sürüme bağlandı — süzülmeseydi eski yöntemle hesaplanmış
+önseller yeni döneme taşınırdı. **Sürüm 1 = sınav günleri dâhil, sürüm 2 = hariç**, ikisi yan
+yana duruyor: tezde doğrudan karşılaştırılabilir (2024/2 için 1.122.051 satır × 2 kuşak).
+
 ## 2026-12-30
+
+### Gün ekseninde beyan kuruldu: "çalışabileceğin günler" değil, "çalışamadığın günler"
+
+Anket formuna yeni bir soru eklendi: *"Haftanın hangi günlerinde ders çalışmanız mümkün
+olmuyor?"* — yedi gün çoklu seçim, "Kısıtım yok" ayrı seçenek, en fazla altı gün.
+
+**Niçin gerekti.** Gün ekseninde öğrencinin **hiç beyanı yoktu**: anket yalnızca KAÇ gün
+soruyordu (`weekly_hours_available`), *hangi* günler sorusunu tamamen sistem yanıtlıyordu.
+Ölçüldü (`gun_tahmini_gecmisi`, 2024/2): satırların yalnızca **%16,9'u bireysel**, listenin
+**4.–7. sıraları hiç bireysel değil** (`KISISEL_GUN_SAYISI = 3`, kalanı her zaman popülasyondan
+tamamlanıyor), ve öğrencilerin **%57,3'ü** için liste baştan sona popülasyon. Buna karşılık
+Günlük Kontrol mesajı *"bugün çalışma günlerinden biri"* diye bir **iddia kuruyor** ve çoğu
+öğrenci için o iddianın hiçbir dayanağı yok.
+
+**Niçin olumsuz çerçeveleme.** "Hangi gün çalışabilirsin" bir NİYET sorusudur, iyimser cevap
+alır. "Hangi gün çalışamıyorum" bir KISIT sorusudur — iş, vardiya, canlı ders — ve öğrenci
+engellendiği günü, müsait olduğu günden çok daha yüksek güvenle bilir. Ayrıca olumlu seçim
+gözlem katmanını tamamen öldürürdü (beyan günleri belirler, gözlem süse döner); veto ise
+**iş bölümü** kuruyor: öğrenci neyin imkânsız olduğunu söyler, sistem kalanlar arasından seçer.
+
+**Kurallar.** Veto önceliklidir: uygun küme dozdan küçükse **doz kapanır**
+(`etkin_doz = min(doz, 7 − veto)`). Tek istisna, tüm günlerin vetolanması: o zaman **doz kazanır**
+ve veto yok sayılır — doz zorunlu (en az 1 gün), veto isteğe bağlı; çelişkide zorunlu olan
+kazanır, ve mesaj istemeyenin kendi mekanizması var (`mesaj göndermeyi durdur`), anketten
+sessizce susturulmamalı. **Ama bu bir beyanın üstüne gitmektir**, bu yüzden asıl koruma FORMDA:
+*"En fazla 6 gün işaretleyebilirsiniz"* — çelişki hiç doğmaz; koddaki kural savunma derinliği.
+
+**Ölçüm tasarımına etkisi.** Veto, gün hedefleme analizine üçüncü bir kategori ekliyor
+(kendi günü / popülasyon günü / **vetolu gün — mesaj gitmez**) ve etki tahminindeki aşağı
+yanlılığı azaltıyor: çalışılamayacak güne mesaj düşmesi artık yapısal olarak engelleniyor.
+DİKKAT: temiz öğrenci içi karşılaştırma yalnızca **doz 4–6** aralığında mümkün — doz 1–3'te
+popülasyon gününe hiç mesaj gitmez, doz 7/boşta mesajsız kontrol günü kalmaz.
+
+**Self-servisi YOK, bilinçli.** Doz ve dilim WhatsApp'tan değiştirilebiliyor; veto
+değiştirilemiyor — yedi gün buton olarak sunulamaz ve çoklu serbest metin ayrıştırmak tek
+kelimelik eşleşmenin güvenliğini kaybettirir. Sınırlılık olarak beyan edilir.
+
+**Açık kalan karar:** form *"İşaretlediğiniz günlerde mesaj gönderilmez"* diyor, ama gün
+filtresi bugün yalnızca Günlük Kontrol kanalına uygulanıyor — T1–T4 ve M1 her zaman bugünü
+hedefliyor. Ya cümle daraltılmalı ya veto tüm proaktif kanallara genişletilmeli
+(`TODO.md` Z14). Tutulamayacak söz riski.
+
+### Anket formunda beş düzeltme
+
+`Arastirma_Kayit_Formu_duzenlenmis_v12.docx`: yeni Soru 6 (yukarıda) · Soru 5 **tek seçim** ·
+saat sorusu 7'ye kaydı, **tek seçim** oldu (eski *"birden fazla işaretleyebilirsiniz"* ifadesi
+modelle çelişiyordu — `preferred_study_time` TEK değer tutuyor ve kod çoklu seçimde ilk tanınanı
+alıp sessizce bir uyarı sayacı artırıyordu) · saat etiketleri tasarımla hizalandı
+(`Sabah (09:00–12:00)`, `Gece ve erken sabah (22:00–09:00)` — eskisi 06:00–12:00 ve "22:00
+sonrası" diyordu) · Bölüm C/D numaraları ve "8 kısa soru" → 9.
+
+Girişteki *"belirledikleri gün ve saatlere uygun"* ifadesi *"belirttikleri zaman tercihlerine
+uygun"* oldu: veto tasarımında öğrenci günleri SEÇMİYOR, imkânsızları işaretliyor — eski ifade
+karşılanamayan bir iddiaydı.
+
+**Randomizasyon cümlesi kullanıcı tarafından kaldırıldı.** Form *"rastgele iki gruba
+ayrılacaktır… diğer grup karşılaştırma grubu olarak mesaj almayacaktır"* diyordu; bu,
+2026-11'de verilmiş *"müdahale atamasında randomizasyon uygulanmayacak"* kararıyla doğrudan
+çelişiyordu. Çelişki formun 2026-12-08 tarihli yeniden yazımıyla girmişti — eski
+`YBS_Arastirma_Kayit_Formu` randomizasyondan hiç söz etmiyor.
+
+### Sınav günü kirliliği gün ekseninde de ölçüldü — ve sistematik
+
+Dört sınav gününün **hepsi Cumartesi/Pazar** (2025-04-19/20, 2025-05-24/25). Sınav öncesi
+fazlarında etkinliğin **%27,2** ve **%28,6'sı** bu günlerde. Hariç tutulunca en yoğun gün
+**Cumartesi'den Cuma'ya** geçiyor: Cumartesi %24,7 → %8,0 (−16,7 puan), Cuma %18,0 → %24,7.
+
+*(Sayılar 2026-12-31'de `python/gerekce/gun_ekseni.py` TABLO 2'den yeniden üretildi. Sohbette
+önce %26,6/%27,7 ölçülmüştü; fark, o koşumun `mat_sin_birlestir()` ile materyal + sınav
+olaylarını birleştirmesinden geliyordu. Betik gün modelini TAKİP EDİYOR ve yalnızca
+`materyal_erisim_log` kullanıyor — ölçüm, üretimin gerçekte ne gördüğünü ölçmeli. Tezde
+betiğin sayıları geçerlidir.)*
+
+> **SONRADAN GEÇERSİZLEŞTİ — AYNI GÜN.** Yukarıdaki parantez yazıldığında doğruydu: gün modeli
+> o an yalnızca materyal kullanıyordu ve betik onu takip ediyordu. Birkaç saat sonra gün modeli
+> `mat_sin_birlestir()`'e geçirildi (`hesap_surumu` 3) ve betik yine onu takip etti. Üretim-sadık
+> paylar bu yüzden artık **%26,6 ve %27,7**; %27,2/%28,6 **yalnız materyal** kümesinin payıdır.
+> Her iki sayı da doğru, farklı kümelerin sayısı — **tezde geçmesi gereken, üretimin gördüğü
+> küme olduğu için %26,6/%27,7'dir.** Betik ikisini de basıyor (`gerekce/gun_ekseni.py` TABLO 2
+> docblock'u). Kayıt silinmedi: o günün gerçeğini anlatıyor. Bugünkü popülasyon sıralaması (Cumartesi · Cuma · Pazar · Perşembe) bir
+**artefakt** ve `KISISEL_GUN_SAYISI = 4` olduğu için ilk dört sıranın tamamını etkiliyor.
+
+`Phase::SinavGunu` gereği o günlerde **hiçbir proaktif mesaj gitmiyor** — yani sıralama, asla
+gönderim yapılmayacak günlerden besleniyor. İP-F'i saat için haklı çıkaran argümanın aynısı,
+ama burada etki rastgele değil **haftanın gününde sistematik**. Düzeltme tek satır, henüz
+yapılmadı (`TODO.md` Z15).
 
 ### Saat self-servisi: öğrenci dilimini yazarak değiştirebiliyor, ve bu HER mesajda ilan ediliyor
 

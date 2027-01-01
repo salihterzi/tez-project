@@ -1,5 +1,17 @@
 # Mesaj Zamanlaması: Gün ve Saat Belirleme Algoritmaları
 
+> **SİLİNEN BETİKLER — 2026-12-31.** Bu belgedeki bazı adımlar artık var olmayan betiklere
+> işaret ediyor: `_sim_n_esik.py`, `_sim_q_esik.py`, `_sim_faz_esik.py`, `_sim_2572_*.py`
+> silindi (ürettikleri sabitler yalnızca **emekli** saat modelinde yaşıyordu ya da hiç
+> kullanılmıyordu). Özellikle §2.6/§2.7'deki `Q_ORANI` türetme yönergesi **uygulanamaz**:
+> `Q_ORANI` tasarımdan çıktı, çünkü harman yerine **zincir** geldi (ilk uygun kademe alınır,
+> karıştırma yok → ağırlık yok → Q yok). Q'nun taşıdığı bilgi `GECMIS_BIRAKMA_ESIGI = 4`
+> olarak ölçüldü (`kalibrasyon/dilim_kayma.py`).
+>
+> Bu belge saat modelinin **sürekli/dairesel** neslini anlatıyor; üretimdeki yöntem
+> 2026-12-30'dan beri **modal dilim + beş kademeli zincir** (`mesaj_zamanlamasi_dilim.py`).
+> Tasarım ve gerekçeler: `reports/zamanlama-dilim-plani.md`.
+
 Bu doküman, bir öğrenciye WhatsApp mesajının **hangi gün** ve **hangi saatte**
 gönderileceğini tahmin eden iki ayrı (ama aynı hibrit felsefeyi paylaşan)
 algoritmayı, nasıl kullanıldıklarını ve eşik değerlerinin nasıl belirlendiğini
@@ -276,7 +288,7 @@ faza özel ayrım yerine tek sabit kullanılıyor.
 > `n=top_n` (örn. 4) ile örtüşme sadece ~%55 — top-N kadar günü anlamlı
 > sıralamak için top_n'in KENDİSİ değil, birkaç katı gözlem gerekiyor.
 
-> Türetme scripti: `_sim_gun_esik.py`.
+> Türetme scripti: `kalibrasyon/gun_esik.py`.
 
 ### 3.4 Ek bulgu: popülasyon baseline'ı (crossover analizi)
 
@@ -378,7 +390,7 @@ devreye girecek.
 
 - `_sim_n_esik.py` — saat modelinin `MIN_FAZ_GOZLEM_ESIGI=4`'ünü
   `σ²/τ²` formülünden türetir.
-- `_sim_gun_esik.py` — gün modelinin `GUN_MIN_FAZ_GOZLEM_ESIGI=10`'unu
+- `kalibrasyon/gun_esik.py` — gün modelinin `GUN_MIN_FAZ_GOZLEM_ESIGI=10`'unu
   ampirik alt-örneklemeyle türetir, popülasyon baseline/crossover analizini
   içerir.
 - `_sim_q_esik.py` — hassasiyet harmanının `Q_ORANI`'sını, iki gerçek dönem

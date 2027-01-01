@@ -14,6 +14,7 @@ use App\Enum\ScheduledMessageKind;
 use App\Enum\SocialComparisonOptin;
 use App\Enum\StudentState;
 use App\Enum\WhatsAppTemplate;
+use App\Enum\ZamanGuncellemeDurumu;
 use App\Repository\OgrenciErisimOzetiRepository;
 use App\Repository\OgrenciRepository;
 use App\Repository\ScheduledMessageRepository;
@@ -110,7 +111,27 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 )]
 class EvaluateDailyTriggersCommand extends Command
 {
-    /** current_state=PASİF için: son erişimden bu yana en az bu kadar gün geçmiş olmalı. */
+    /**
+     * `current_state=PASİF` için: son erişimden bu yana en az bu kadar gün geçmiş olmalı.
+     *
+     * KALİBRE EDİLMEMİŞTİR — kategori **H**, kullanıcı kararı 2027-01-01 ("muhakeme yeter").
+     * Tam kayıt `reports/degisken_kararlari.md` madde 12; tartışma `method.md` §7.4.
+     *
+     * BUGÜN HİÇBİR DAVRANIŞA ETKİSİ YOK (ölçüldü, 2027-01-01). `current_state`'i okuyan tek
+     * davranışsal yer M1'in yeniden sorulma kapısıdır
+     * ({@see \App\Repository\StudentProfileRepository::findStudentIdsWithValidBarrierType()})
+     * ve o kapı yalnızca `!= 'AKTİF'` diye bakar. `gecenGun >= 14` olan her öğrencide T2 zaten
+     * tetiklenmiştir ({@see DailyTriggerEvaluator::T2_THRESHOLD_DAYS_NORMAL} = 7), yani bu eşik
+     * olmasaydı etiket `Yavaslayan` olurdu — **ikisi de `!= AKTİF`.** Ölçüm hattı (`make olcum`)
+     * `current_state`'e hiç bakmıyor.
+     *
+     * KOŞULLU YENİDEN AÇMA: `current_state` analizde SONUÇ DEĞİŞKENİ olarak kullanılırsa
+     * ("pasifleşme oranı düştü mü"), 14 bir müdahale parametresi değil **ölçüm tanımı** hâline
+     * gelir ve gerekçelendirilmesi zorunlu olur. O durumda `$gecenGun`'ün takvim gününe
+     * normalize edilmemesi de düzeltilmelidir: `$today->diff($sonErisim)->days` tam 24 saatlik
+     * blok sayar, yani eşik son erişimin SAATİNE göre yarım gün kayar (sessizlik tabanında
+     * 2026-12-28'de düzeltilen tuzağın aynısı).
+     */
     private const int PASIF_ESIGI_GUN = 14;
 
     public function __construct(
@@ -318,7 +339,9 @@ class EvaluateDailyTriggersCommand extends Command
             'T1' => 0, 'T2' => 0, 'T3' => 0, 'T4' => 0,
             'tetiklenmedi' => 0, 'susturuldu' => 0, 'yayin_kapali' => 0, 'faz_denemesi' => 0, 'siklik_sinirinda' => 0,
             'm1_uygun' => 0, 'varyant_secildi' => 0, 'hatirlatma_gerekli' => 0, 'hatirlatma_zamanlandi' => 0,
-            'zamanlanmis_bekliyor' => 0, 'gunluk_kontrol_duz' => 0, 'gunluk_kontrol_ovgu' => 0,
+            'zamanlanmis_bekliyor' => 0, 'vetolu_gun_atlandi' => 0, 'doz_yok_atlandi' => 0,
+            'gunluk_kontrol_sapma' => 0, 'sapma_bayati_kapatildi' => 0,
+            'gunluk_kontrol_duz' => 0, 'gunluk_kontrol_ovgu' => 0,
         ];
 
         // 2026-10-19 (kullanıcı kararı): Günlük kontrol kanalı (hatırlatma/övgü), bugün
@@ -468,6 +491,42 @@ class EvaluateDailyTriggersCommand extends Command
                 $this->logger->info('Öğrencinin zaten bekleyen (gönderilmemiş) bir zamanlanmış mesajı var, bugün yeni karar üretilmedi.', [
                     'ogrenciNo' => $sonuc->ogrenciNo,
                     'trigger' => $sonuc->trigger->value,
+                ]);
+                continue;
+            }
+
+            // VETOLU GÜN KAPISI (2026-12-31, İP-D2 / TODO Z14): öğrenci bu günü anket Soru 6'da
+            // "ders çalışmam mümkün değil" diye işaretlediyse T1–T4 BUGÜN zamanlanmaz.
+            //
+            // ÖTELENMEZ, ATLANIR — ve ikisi AYNI SONUCU verir: tetikleyiciler her gece sıfırdan
+            // hesaplanıyor (`belirleDurum()` önceki durumdan bağımsız) ve atlanan tetikleyici
+            // haftalık sayacı TÜKETMİYOR, `sent_message_log`'a satır yazmıyor. Dolayısıyla
+            // koşul hâlâ geçerliyse tetikleyici o haftanın İLK UYGUN GÜNÜNDE kendiliğinden
+            // düşer. Form en fazla 6 gün veto verdiği için her haftada en az bir uygun gün
+            // GARANTİ; T4'ün kontrol penceresi de tam bir hafta (hafta 4/8/12), yani kontrol
+            // noktası kaçmaz.
+            //
+            // NİÇİN İLERİ TARİHLİ KUYRUK SATIRI YAZMIYORUZ: kuyrukta `target_at <= NOW()` olan
+            // satır sorgusuz gönderiliyor, bayatlık muhafızı YOK — jeton yenilendiğinde 5 gün
+            // gecikmiş bir mesaj bu yüzden öğrencinin telefonuna gitti (CLAUDE.md'de kural).
+            // Pazartesi "bir süredir görünmüyorsun" diye hesaplanan bir mesajı çarşambaya
+            // ertelemek, aradaki erişimi hiç görmeden eski gerekçeyle göndermek olurdu.
+            //
+            // KABUL EDİLEN SONUÇ: öğrenci bu arada erişirse koşul ortadan kalkar ve mesaj HİÇ
+            // gitmez. Doğru davranış budur, ama ölçümde "koşul hiç sağlanmadı" vakasından
+            // ayırt edilemez — bu yüzden sayaç tutuluyor ve tezde raporlanıyor.
+            //
+            // KAPSAM: yalnızca M1/Variant (T1–T4) ve Günlük Kontrol. `Reminder` (72 saatlik
+            // çapası var) ve `SinavGunu` (öğrenci çalışmaya değil SINAVA uğurlanıyor) veto
+            // DIŞINDA — form cümlesi de buna göre daraltıldı ("ders çalışma hatırlatması").
+            $vetoProfili = $this->studentProfileRepository->find($sonuc->ogrenciNo);
+            if (null !== $vetoProfili && $this->dispatchScheduler->vetoluMu($vetoProfili, $today)) {
+                ++$sayaclar['vetolu_gun_atlandi'];
+                $this->logger->info('Öğrencinin vetolu günü — tetikleyici bugün zamanlanmadı, ertesi gece yeniden değerlendirilecek.', [
+                    'ogrenciNo' => $sonuc->ogrenciNo,
+                    'trigger' => $sonuc->trigger->value,
+                    'gun' => $today->format('Y-m-d'),
+                    'veto' => $vetoProfili->getCalisilamayanGunler(),
                 ]);
                 continue;
             }
@@ -674,6 +733,24 @@ class EvaluateDailyTriggersCommand extends Command
                     continue;
                 }
 
+                // DOZ BEYANI YOKSA BU KANAL BEKLER (2026-12-31, TODO Z6b) — ve sessiz kalmaz.
+                //
+                // Niçin ayrı sayaç: `bugunGozlemGunuMu()` doz boşken de `false` dönüyor
+                // (bkz. {@see MessageDispatchScheduler::kisisellestirilmisGunListesi()}), ama
+                // o `false` ile "bugün öğrencinin gözlem günü değil" `false`'u AYNI ŞEY DEĞİL.
+                // Birincisi bir BORU HATTI durumudur (anket içe aktarılmadı ya da çözülemedi)
+                // ve takılı kalırsa öğrenci dönem boyunca hiç günlük mesaj almaz. Ayrı sayaç
+                // olmadan bu, "bugün onun günü değildi" gürültüsünün içinde kaybolurdu.
+                if (null === $profil->getWeeklyHoursAvailable()) {
+                    ++$sayaclar['doz_yok_atlandi'];
+                    $this->logger->warning('Haftalık gün beyanı (YBS anketi Soru 5) yok — Günlük Kontrol kanalı bekliyor, varsayılana düşülmedi.', [
+                        'ogrenciNo' => $ogrenciNo,
+                        'cozum' => 'app:import-ybs-anketi ile anket yüklenmeli',
+                    ]);
+
+                    continue;
+                }
+
                 if (!$this->dispatchScheduler->bugunGozlemGunuMu($profil, $faz, $today)) {
                     continue;
                 }
@@ -685,15 +762,66 @@ class EvaluateDailyTriggersCommand extends Command
                 $erisimVarMi = null !== $sonErisim && (null === $sonMesaj || $sonErisim > $sonMesaj);
 
                 $ad = $ogrenci['ad'] ?? '';
-                $sablon = $erisimVarMi ? WhatsAppTemplate::GunlukHatirlatmaOvgu : WhatsAppTemplate::GunlukHatirlatmaDuz;
-                $metin = $erisimVarMi
-                    ? EngagementFlowMessages::gunlukHatirlatmaOvgu($ad, $persona)
-                    : EngagementFlowMessages::gunlukHatirlatmaDuz($ad, $persona);
 
-                ++$sayaclar[$erisimVarMi ? 'gunluk_kontrol_ovgu' : 'gunluk_kontrol_duz'];
+                // ÜÇÜNCÜ VARYANT: SAPMA BİLDİRİMİ (2026-12-31, İP-E). Övgü/düz'ün ÖNÜNE geçer —
+                // o ikisi her gözlem gününde tekrarlanıyor, sapma dönem başına en fazla iki kez
+                // gidiyor ve zamana duyarlı. Ek mesaj değil, aynı slotun farklı metni.
+                //
+                // PHP GÖNDERİM ANINDA YENİDEN DOĞRULAR — Python'un bayrağı BAYAT olabilir:
+                // öğrenci bayrak yazıldıktan sonra M1 akışından yeniden beyan etmiş olabilir ve
+                // gözlem artık uyuşuyor olabilir. Bayat bir bayrakla soru sormak saçma olurdu;
+                // uyuşuyorsa durum sessizce kapatılır ve normal varyanta düşülür.
+                //
+                // İŞ BÖLÜMÜ: Python birim sayısını bilir (eşik), PHP beyanı bilir (karşılaştırma).
+                // Python aday işaretler, PHP doğrular. Bkz. {@see \App\Enum\ZamanGuncellemeDurumu}.
+                $sapmaBildirimi = false;
+                $gozlenenDilim = null;
+
+                if (ZamanGuncellemeDurumu::Onerilecek === $profil->getZamanGuncellemeDurumu()) {
+                    $beyan = $profil->getPreferredStudyTime();
+                    $gozlenenSaat = $profil->getObservedTimeWindowForPhase($faz);
+                    $beyanSaati = $beyan?->baslangicSaati();
+
+                    // Karşılaştırma SAAT üzerinden: PHP dilim sınırlarını bilmez, yalnızca dört
+                    // başlangıç saatini bilir (plan §2.1, tuzak T3). Gözlenen kolonda zaten
+                    // dilimin başlangıç saati duruyor.
+                    if (null !== $beyanSaati && null !== $gozlenenSaat
+                        && $beyanSaati->format('H:i') !== $gozlenenSaat->format('H:i')) {
+                        $sapmaBildirimi = true;
+                        $gozlenenDilim = PreferredStudyTime::fromBaslangicSaati($gozlenenSaat);
+                    } else {
+                        // Sapma ortadan kalkmış (ya da beyan/gözlem eksik) — öneriyi kapat,
+                        // tavan sayacı HARCANMASIN. `flush()` aşağıda `zamanla()` içinde.
+                        $profil->sapmaOnerisiniKapat();
+                        ++$sayaclar['sapma_bayati_kapatildi'];
+                        $this->logger->info('Sapma önerisi bayatlamış (gözlem artık beyanla uyuşuyor) — kapatıldı, soru sorulmadı.', [
+                            'ogrenciNo' => $ogrenciNo,
+                        ]);
+                    }
+                }
+
+                if ($sapmaBildirimi && null !== $gozlenenDilim) {
+                    $sablon = WhatsAppTemplate::GunlukHatirlatmaSapma;
+                    $metin = EngagementFlowMessages::gunlukHatirlatmaSapma(
+                        $ad,
+                        $gozlenenDilim->value,
+                        $profil->getPreferredStudyTime()->value,
+                        $persona,
+                    );
+                    $sablonParametreleri = [$ad, $gozlenenDilim->value, $profil->getPreferredStudyTime()->value];
+                    ++$sayaclar['gunluk_kontrol_sapma'];
+                } else {
+                    $sablon = $erisimVarMi ? WhatsAppTemplate::GunlukHatirlatmaOvgu : WhatsAppTemplate::GunlukHatirlatmaDuz;
+                    $metin = $erisimVarMi
+                        ? EngagementFlowMessages::gunlukHatirlatmaOvgu($ad, $persona)
+                        : EngagementFlowMessages::gunlukHatirlatmaDuz($ad, $persona);
+                    $sablonParametreleri = [$ad];
+                    ++$sayaclar[$erisimVarMi ? 'gunluk_kontrol_ovgu' : 'gunluk_kontrol_duz'];
+                }
+
                 $this->logger->info('Günlük kontrol mesajı zamanlandı', [
                     'ogrenciNo' => $ogrenciNo,
-                    'ovgu' => $erisimVarMi,
+                    'varyant' => $sapmaBildirimi ? 'sapma' : ($erisimVarMi ? 'ovgu' : 'duz'),
                     'persona' => $persona->value,
                     'sablon' => $sablon->metaAdiPersonaIcin($persona),
                 ]);
@@ -704,7 +832,7 @@ class EvaluateDailyTriggersCommand extends Command
                     null,
                     null,
                     $sablon->metaAdiPersonaIcin($persona),
-                    [$ad],
+                    $sablonParametreleri,
                     $metin,
                     $telefon,
                     $persona,

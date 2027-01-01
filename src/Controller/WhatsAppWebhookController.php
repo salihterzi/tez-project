@@ -17,6 +17,7 @@ use App\Enum\WeeklyHoursKaynagi;
 use App\Enum\WeeklyHoursAvailable;
 use App\Enum\WhatsAppTemplate;
 use App\Enum\YanitTipi;
+use App\Enum\ZamanGuncellemeDurumu;
 use App\Repository\OgrenciRepository;
 use App\Repository\SentMessageLogRepository;
 use App\Repository\StudentProfileRepository;
@@ -506,6 +507,27 @@ class WhatsAppWebhookController extends AbstractController
             return;
         }
 
+        // "KALSIN" — sapma sorusunun RET yanıtı (2026-12-31, İP-E).
+        //
+        // Dilim dalının hemen ARDINDA, çünkü ikisi aynı soruya iki cevap: dilim adı "evet",
+        // "kalsın" "hayır". Yanıt vermemek de geçerli bir cevap ve o zaten hiçbir dala düşmez.
+        //
+        // YALNIZCA SORU AÇIKKEN TANINIR (`Soruldu`): bağlamsız bir "kalsın" mesajı hiçbir şey
+        // yapmamalı, yoksa kelime genel bir anahtar kelimeye dönüşür ve öğrenci neyi
+        // onayladığını bilmeden durum değiştirir.
+        //
+        // AYNI KAPILAR: tam metin eşleşmesi · açık akış yokken · buton basışı değil. Oturum
+        // hakkı TÜKETMEZ — bu bir tercih DEĞİŞİKLİĞİ değil, bir sorunun yanıtı; ve zaten
+        // dönem başına en fazla iki kez sorulabiliyor (tavan).
+        if (ZamanGuncellemeDurumu::Soruldu === $profil->getZamanGuncellemeDurumu()
+            && null === $profil->getPendingFlowStep()
+            && !$butonBasisiMi
+            && self::KALSIN_IFADESI === $this->normalizeEslesmeMetni($text)) {
+            $this->sapmaOnerisiniReddet($profil, $ogrenci, $from, $simdi);
+
+            return;
+        }
+
         // 2026-10-18 (kullanıcı kararı, aynı gün genişletildi): öğrenci başına GÜNLÜK mesaj
         // sınırı -- öğrenciden GERÇEKTEN bir mesaj geldiği an (yanıt gönderilsin/gönderilmesin,
         // tanınsın/tanınmasın) sayılır; bu, Sınav Günü/72s hatırlatması/"Merhaba" yeniden
@@ -747,6 +769,15 @@ class WhatsAppWebhookController extends AbstractController
     private const string CIKIS_IFADESI = 'mesaj göndermeyi durdur';
 
     /**
+     * Sapma sorusunun RET yanıtı (2026-12-31, İP-E). `normalizeEslesmeMetni()` üzerinden
+     * karşılaştırılır — Türkçe `İ`/`I` tuzağı ve noktalama orada ele alınıyor.
+     *
+     * Tek kelime seçildi çünkü doz (`3`) ve dilim (`Akşam`) desenleriyle simetrik: öğrenciden
+     * cümle değil, tek bir şey yazması bekleniyor.
+     */
+    private const string KALSIN_IFADESI = 'kalsın';
+
+    /**
      * Öğrenci başına, bir günde o öğrenciyle karşılıklı gönderilecek/alınacak en fazla TOPLAM
      * mesaj sayısı (gelen+giden, proaktif+reaktif — bkz. {@see \App\Entity\StudentProfile::$dailyMessageCount}'un
      * docblock'u; 2026-10-18, kullanıcı kararı, aynı gün genişletildi).
@@ -958,6 +989,13 @@ class WhatsAppWebhookController extends AbstractController
         $oncekiDilim = $profil->getPreferredStudyTime();
         $profil->setPreferredStudyTime($yeniDeger, $simdi);
         $profil->dilimYazildiginiKaydet();
+        // Açık bir sapma sorusu varsa KAPANIR (2026-12-31, İP-E): öğrenci dilim yazmak
+        // suretiyle zaten cevap vermiştir. Kapatılmazsa durum makinesi gerçeklikten koparı
+        // ve aynı soru bir daha sorulabilirdi. Yazdığı dilim önerilenle aynı olmasa da
+        // kapanır — soru "şunu onaylıyor musun" değil, "zamanını güncellemek ister misin".
+        if (ZamanGuncellemeDurumu::Yok !== $profil->getZamanGuncellemeDurumu()) {
+            $profil->sapmaOnerisiniKapat();
+        }
         $this->studentProfileRepository->getEntityManager()->flush();
         $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $simdi);
         $this->profilDegisiklikGecmisi->dilimKaydet(
@@ -972,6 +1010,62 @@ class WhatsAppWebhookController extends AbstractController
             'ogrenciNo' => $ogrenci->getOgrenciNo(),
             'yeniDeger' => $yeniDeger->value,
             'gonderimSaati' => $yeniDeger->baslangicSaati()?->format('H:i') ?? 'gözleme düşer',
+            'wamid' => $wamid,
+        ]);
+    }
+
+    /**
+     * Öğrenci "kalsın" yazdı — beyan korunur, durum `reddedildi` olur (2026-12-31, İP-E).
+     *
+     * ÖNCE GÖNDER SONRA KAYDET: onay mesajı gitmeden durum değişmez; gönderim başarısızsa
+     * öğrenci tekrar yazabilir ve soru hâlâ açık kalır.
+     *
+     * RET KANALI KAPATMAZ, O İDDİAYI REDDEDER. Gözlenen dilim sonradan başka bir şeye kayarsa
+     * bu YENİ bir iddiadır ve reddedilmemiştir; Python durumu yeniden açabilir
+     * ({@see \App\Enum\ZamanGuncellemeDurumu::Reddedildi}). Bu yüzden onay metni "bir daha
+     * sormayacağım" DEMEZ — tutamayacağımız bir söz olurdu.
+     *
+     * TAVAN SAYACI BURADA ARTMAZ: soru gönderildiğinde zaten artmıştı
+     * ({@see \App\Entity\StudentProfile::sapmaSorusuSoruldu()}). Sayaç soruları sayar,
+     * yanıtları değil.
+     */
+    private function sapmaOnerisiniReddet(
+        StudentProfile $profil,
+        Ogrenci $ogrenci,
+        string $from,
+        \DateTimeImmutable $simdi,
+    ): void {
+        $persona = $this->personaResolver->resolve($ogrenci);
+        $mesaj = EngagementFlowMessages::zamanDilimiKalsin($persona);
+
+        try {
+            $waResponse = $this->whatsAppClient->sendTextMessage($from, $mesaj);
+        } catch (\Throwable $e) {
+            $this->logger->error('Karar ağacı: "kalsın" onay mesajı gönderimi başarısız (istisna) — durum değiştirilmedi.', [
+                'exception' => $e,
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            ]);
+
+            return;
+        }
+
+        $wamid = $waResponse['messages'][0]['id'] ?? null;
+        if (null === $wamid) {
+            $this->logger->error('Karar ağacı: "kalsın" onay mesajı gönderimi başarısız (beklenmeyen WhatsApp yanıtı) — durum değiştirilmedi.', [
+                'ogrenciNo' => $ogrenci->getOgrenciNo(),
+                'whatsappYaniti' => $waResponse,
+            ]);
+
+            return;
+        }
+
+        $profil->sapmaOnerisiReddedildi();
+        $this->studentProfileRepository->getEntityManager()->flush();
+        $this->oturumMesajlari->gidenKaydet($ogrenci->getOgrenciNo(), $profil->getOturumId(), $mesaj, $wamid, $simdi);
+
+        $this->logger->info('Karar ağacı: öğrenci sapma önerisini reddetti ("kalsın") — beyan korundu.', [
+            'ogrenciNo' => $ogrenci->getOgrenciNo(),
+            'reddedilenDilim' => $profil->getZamanOnerisiDilim(),
             'wamid' => $wamid,
         ]);
     }

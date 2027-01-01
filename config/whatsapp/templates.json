@@ -3328,5 +3328,95 @@
         ]
       }
     ]
+  },
+  {
+    "name": "gunluk_kontrol_sapma_v1_gy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Selam {{1}}, bugün çalışma günlerinden biri 🙂 Bir not: e-kampüs'e çoğunlukla {{2}} saatlerinde giriyorsun, oysa mesajlarını {{3}} için ayarlamıştık. İstersen güncelleyelim — Sabah, Öğleden sonra, Akşam ya da Gece yazman yeterli. Böyle kalsın dersen \"kalsın\" yazabilir ya da hiçbir şey yapmayabilirsin. Hazır olduğunda aşağıdaki butondan e-kampüs'e geçebilirsin.",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet",
+              "akşam",
+              "sabah"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gunluk_kontrol_sapma_v1_yy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, bugün çalışma günlerinizden biri. Bir not: e-kampüs'e çoğunlukla {{2}} saatlerinde giriyorsunuz, oysa mesajlarınızı {{3}} için ayarlamıştık. İsterseniz güncelleyelim — Sabah, Öğleden sonra, Akşam ya da Gece yazmanız yeterli. Böyle kalsın derseniz \"kalsın\" yazabilir ya da hiçbir şey yapmayabilirsiniz. Hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz.",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet",
+              "akşam",
+              "sabah"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gunluk_kontrol_sapma_v1_iy",
+    "language": "tr",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Merhaba {{1}}, bugün çalışma günlerinizden biri. Bir not: e-kampüs'e çoğunlukla {{2}} saatlerinde giriyorsunuz, oysa mesajlarınızı {{3}} için ayarlamıştık. İsterseniz güncelleyelim — Sabah, Öğleden sonra, Akşam ya da Gece yazmanız yeterli. Böyle kalsın derseniz \"kalsın\" yazabilir ya da hiçbir şey yapmayabilirsiniz. Kendi hızınızda, hazır olduğunuzda aşağıdaki butondan e-kampüs'e geçebilirsiniz.",
+        "example": {
+          "body_text": [
+            [
+              "Ahmet",
+              "akşam",
+              "sabah"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "E-kampüs'e git",
+            "url": "https://ekampus.anadolu.edu.tr"
+          }
+        ]
+      }
+    ]
   }
 ]

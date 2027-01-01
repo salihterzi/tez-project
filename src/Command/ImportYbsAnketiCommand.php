@@ -85,8 +85,26 @@ class ImportYbsAnketiCommand extends Command
     /** @var string[] */
     private const array FIELDS = [
         'ogrenciNo', 'studentTerm', 'weeklyHoursAvailable',
+        // 2026-12-31 (İP-D2): Soru 6 — çalışılamayan günler. Sütun sırası formdaki soru
+        // sırasıyla AYNI olmak zorunda; yeni soru Soru 5 ile saat sorusunun ARASINA girdiği
+        // için burada da oraya eklendi, sona değil.
+        'calisilamayanGunler',
         'preferredStudyTime', 'socialComparisonOptin', 'enrollmentMotivation',
     ];
+
+    /**
+     * Soru 6'nın tanıdığı gün adları — formdaki sırayla. `MessageDispatchScheduler::GUN_ADLARI`
+     * ile AYNI dizgiler olmak ZORUNDA: `observed_days` da bu adları taşıyor ve süzme
+     * `array_diff` ile yapılıyor, yani tek harf sapması vetoyu SESSİZCE etkisiz kılar.
+     *
+     * @var list<string>
+     */
+    private const array GUN_ADLARI = [
+        'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar',
+    ];
+
+    /** Soru 6'nın "kısıtım yok" seçeneği — işaretlenirse boş dizi yazılır, `null` değil. */
+    private const string KISIT_YOK = 'kısıtım yok';
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -135,6 +153,40 @@ class ImportYbsAnketiCommand extends Command
                 continue;
             }
 
+            // Soru 6'nın üç doğrulama kuralı (2026-12-31, İP-D2) — üçü de HATA değil, veri
+            // kalitesi göstergesi. Sessiz kalmamaları önemli: yedi günü de vetolayan öğrencide
+            // veto yok sayılıyor, yani bir BEYANIN üstüne gidiliyor ve bu görünür olmalı.
+            if ('calisilamayanGunlerTumu' === $alan) {
+                $io->warning(sprintf(
+                    '%d satırda yedi günün TAMAMI "çalışamam" olarak işaretlenmiş; veto yok '
+                    .'sayıldı (doz zorunlu, veto isteğe bağlı). Formun "en fazla 6 gün" '
+                    .'doğrulaması çalışmıyor olabilir.',
+                    $sayi,
+                ));
+
+                continue;
+            }
+
+            if ('calisilamayanGunlerCelisik' === $alan) {
+                $io->warning(sprintf(
+                    '%d satırda "Kısıtım yok" ile birlikte gün de işaretlenmiş; "Kısıtım yok" '
+                    .'kazandı (kısıt kaydedilmedi).',
+                    $sayi,
+                ));
+
+                continue;
+            }
+
+            if ('calisilamayanGunlerTanimsiz' === $alan) {
+                $io->warning(sprintf(
+                    '%d satırda Soru 6\'da tanınmayan gün adı var; o değerler atlandı. '
+                    .'Form etiketleri ImportYbsAnketiCommand::GUN_ADLARI ile birebir aynı olmalı.',
+                    $sayi,
+                ));
+
+                continue;
+            }
+
             // Bu sayaç bir HATA değil, bilgilendirme: form "birden fazla işaretleyebilirsiniz"
             // diyor ama model tek bir temsilci saat tutuyor (bkz. self::parsePreferredStudyTime()).
             if ('preferredStudyTimeCoklu' === $alan) {
@@ -170,6 +222,9 @@ class ImportYbsAnketiCommand extends Command
             'weeklyHoursAvailable' => 0,
             'preferredStudyTime' => 0,
             'preferredStudyTimeCoklu' => 0,
+            'calisilamayanGunlerTanimsiz' => 0,
+            'calisilamayanGunlerTumu' => 0,
+            'calisilamayanGunlerCelisik' => 0,
             'socialComparisonOptin' => 0,
             'enrollmentMotivation' => 0,
         ];
@@ -205,6 +260,15 @@ class ImportYbsAnketiCommand extends Command
             } elseif ('' !== $this->toStr($row['weeklyHoursAvailable'])) {
                 ++$alanUyarilari['weeklyHoursAvailable'];
             }
+
+            // Soru 6 — çalışılamayan günler (2026-12-31, İP-D2). `null` ile `[]` AYNI ŞEY
+            // DEĞİL: `null` = soru yanıtlanmadı, `[]` = "Kısıtım yok" işaretlendi. İkincisi
+            // BEYAN EDİLMİŞ bir kategoridir ve analizde eksik veriyle birleştirilmemelidir.
+            [$vetoGunleri, $vetoUyarisi] = $this->parseCalisilamayanGunler($row['calisilamayanGunler']);
+            if (null !== $vetoUyarisi) {
+                ++$alanUyarilari[$vetoUyarisi];
+            }
+            $profil->setCalisilamayanGunler($vetoGunleri);
 
             [$saat, $cokluDilim] = $this->parsePreferredStudyTime($row['preferredStudyTime']);
             if (null !== $saat) {
@@ -344,6 +408,91 @@ class ImportYbsAnketiCommand extends Command
      *
      * @return array{0: ?PreferredStudyTime, 1: bool} [dilim, birden fazla mı işaretlenmiş]
      */
+    /**
+     * Soru 6'yı çözer: *"Haftanın hangi günlerinde ders çalışmanız mümkün olmuyor?"*
+     *
+     * Dönen değer `null` ise soru YANITLANMADI; `[]` ise **"Kısıtım yok" işaretlendi**. İkisi
+     * analizde birleştirilmemeli (bkz. {@see \App\Entity\StudentProfile::$calisilamayanGunler}).
+     *
+     * ÜÇ DOĞRULAMA KURALI (2026-12-31, kullanıcı kararı):
+     *
+     * 1. **"Kısıtım yok" + gün birlikte** → çelişki. "Kısıtım yok" kazanır (`[]`), uyarı
+     *    sayılır. Formun kendisi bunu engellemeli ama Google Forms çoklu seçimde karşılıklı
+     *    dışlama yapamıyor.
+     * 2. **Yedi günün tamamı** → veto YOK SAYILIR (`[]`), uyarı sayılır. Doz zorunlu (anket
+     *    en az 1 gün sunuyor), veto isteğe bağlı — çelişkide zorunlu olan kazanır; mesaj
+     *    istemeyenin kendi mekanizması var (`mesaj göndermeyi durdur`), anketten sessizce
+     *    susturulmamalı. Asıl koruma FORMDA ("en fazla 6 gün"), bu savunma derinliği.
+     * 3. **Tanınmayan gün adı** → o ad atlanır ve uyarı sayılır; satır sessizce yutulmaz.
+     *
+     * Ayrıştırma virgül/noktalı virgül/satır sonuna göre bölünür (form dışa aktarımları
+     * çoklu seçimi farklı ayırıcılarla veriyor) ve karşılaştırma küçük harf üzerinden yapılır.
+     *
+     * @return array{0: ?list<string>, 1: ?string} [günler, uyarı anahtarı]
+     */
+    private function parseCalisilamayanGunler(mixed $ham): array
+    {
+        $metin = trim($this->toStr($ham));
+        if ('' === $metin) {
+            return [null, null];
+        }
+
+        $parcalar = preg_split('/[,;\n\r]+/u', $metin) ?: [];
+        $gunler = [];
+        $kisitYok = false;
+        $tanimsiz = false;
+
+        foreach ($parcalar as $parca) {
+            $p = mb_strtolower(trim($parca), 'UTF-8');
+            if ('' === $p) {
+                continue;
+            }
+            if (self::KISIT_YOK === $p) {
+                $kisitYok = true;
+
+                continue;
+            }
+
+            $eslesen = null;
+            foreach (self::GUN_ADLARI as $gun) {
+                if (mb_strtolower($gun, 'UTF-8') === $p) {
+                    $eslesen = $gun;
+
+                    break;
+                }
+            }
+
+            if (null === $eslesen) {
+                $tanimsiz = true;
+
+                continue;
+            }
+
+            if (!in_array($eslesen, $gunler, true)) {
+                $gunler[] = $eslesen;
+            }
+        }
+
+        if ($kisitYok) {
+            // Kural 1: "Kısıtım yok" kazanır. Yanında gün işaretlenmişse çelişkidir.
+            return [[], [] !== $gunler ? 'calisilamayanGunlerCelisik' : ($tanimsiz ? 'calisilamayanGunlerTanimsiz' : null)];
+        }
+
+        if (count($gunler) >= count(self::GUN_ADLARI)) {
+            // Kural 2: yedi günün tamamı → veto yok sayılır.
+            return [[], 'calisilamayanGunlerTumu'];
+        }
+
+        if ([] === $gunler) {
+            // Hiçbir şey tanınmadı — yanıt VARDI ama çözülemedi; `null` dönmek "yanıtlanmadı"
+            // demek olurdu, bu yüzden uyarı ile birlikte `null` dönüyoruz ve sayaç bunu
+            // "çözülemedi" olarak ayırt ediyor.
+            return [null, 'calisilamayanGunlerTanimsiz'];
+        }
+
+        return [$gunler, $tanimsiz ? 'calisilamayanGunlerTanimsiz' : null];
+    }
+
     private function parsePreferredStudyTime(mixed $value): array
     {
         $ham = $this->toStr($value);
