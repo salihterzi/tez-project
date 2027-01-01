@@ -1,0 +1,10 @@
+# Satır sonu politikası (2027-01-02)
+#
+# Deponun tamamı LF. Tek istisna `kurtarilan/` altındaki üç CSV: Python'ın `csv` modülü
+# RFC 4180 gereği \r\n yazar ve bu dosyalar ÜRETİCİ PARAMETRELERİ BİLİNMEYEN koşumların tek
+# kalan çıktısı (bkz. o klasörün OKUBENI.md'si). Yeniden üretilemedikleri için baytlarına
+# dokunulmamalı — `-text`, git'in hiçbir satır sonu dönüşümü yapmamasını söyler ve
+# "CRLF will be replaced by LF" uyarısını da ortadan kaldırır.
+#
+# Diğer CSV'ler zaten gitignore'da (üreticileri ve tam çağrıları commit'li).
+python/kalibrasyon/raporlar/kurtarilan/*.csv -text
